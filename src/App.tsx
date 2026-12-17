@@ -24,10 +24,11 @@ import { StockDetailDrawer } from './components/StockDetailDrawer.tsx';
 import {
   ActiveTab,
   AlertThresholds,
+  ConvictionTier,
+  ManagerAction,
   ScreenedStock,
   ScreenerResponse,
   SectorKey,
-  SignalLabel,
 } from './types/screener.ts';
 
 const STORAGE_CUSTOM_SYMBOLS = 'meridian_custom_symbols_v1';
@@ -36,9 +37,11 @@ const STORAGE_THEME = 'meridian_theme_v1';
 
 const DEFAULT_WATCHLIST = [
   'MU',
-  'NVDA',
   'TSM',
+  'NVDA',
   'AMD',
+  'GEV',
+  'BE',
   'PLTR',
   'LUNR',
   'ASTS',
@@ -46,13 +49,23 @@ const DEFAULT_WATCHLIST = [
   'QURE',
   'BLTE',
   'AXSM',
+  'DYN',
+  'PMVP',
+  'STOK',
+  'MLTX',
   'QBTS',
   'RGTI',
   'IONQ',
   'OKLO',
   'SMR',
-  'GEV',
-  'BE',
+];
+
+const TIERS: Array<'Semua' | ConvictionTier> = [
+  'Semua',
+  'Tier 1 · Core',
+  'Tier 2 · Rebound',
+  'Tier 3 · Biner',
+  'Custom',
 ];
 
 const SECTORS: Array<'Semua' | SectorKey> = [
@@ -65,30 +78,29 @@ const SECTORS: Array<'Semua' | SectorKey> = [
   'Custom',
 ];
 
-const SIGNALS: Array<'Semua' | SignalLabel> = [
+const ACTIONS: Array<'Semua' | ManagerAction> = [
   'Semua',
-  'Oversold Rebound',
-  'Accumulation',
-  'Breakout',
-  'Neutral',
-  'Overbought',
-  'High Risk',
+  'STRONG BUY SETUP',
+  'ACCUMULATE',
+  'WATCHLIST',
+  'TAKE PROFIT / WAIT',
+  'AVOID / HIGH RISK',
 ];
 
 type SortField =
   | 'symbol'
+  | 'conviction'
   | 'price'
   | 'changePercent'
+  | 'riskReward'
   | 'drawdownFromHighPct'
-  | 'rsi14'
-  | 'return6mPct'
-  | 'volumeRatio';
+  | 'rsi14';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
-  screener: 'Screener Saham AS',
-  catalysts: 'Katalis 2027',
+  screener: 'Screener Fund Manager',
+  catalysts: 'Briefing & Katalis 2027',
   simulator: 'Simulasi Modal',
-  cron: 'Cronjob & Deploy',
+  cron: 'Cronjob & Memo Telegram',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -100,16 +112,15 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
-function getSignalColorClass(signal: SignalLabel): string {
-  switch (signal) {
-    case 'Breakout':
-    case 'Oversold Rebound':
+function getActionColorClass(action: ManagerAction): string {
+  switch (action) {
+    case 'STRONG BUY SETUP':
       return 'text-emerald-700 dark:text-emerald-400';
-    case 'Accumulation':
+    case 'ACCUMULATE':
       return 'text-sky-700 dark:text-sky-400';
-    case 'Overbought':
+    case 'TAKE PROFIT / WAIT':
       return 'text-amber-700 dark:text-amber-400';
-    case 'High Risk':
+    case 'AVOID / HIGH RISK':
       return 'text-red-700 dark:text-red-400';
     default:
       return 'text-slate-600 dark:text-slate-400';
@@ -143,10 +154,11 @@ export default function App() {
 
   // Screener Filters
   const [searchQuery, setSearchQuery] = useState('');
+  const [tierFilter, setTierFilter] = useState<'Semua' | ConvictionTier>('Semua');
   const [sectorFilter, setSectorFilter] = useState<'Semua' | SectorKey>('Semua');
-  const [signalFilter, setSignalFilter] = useState<'Semua' | SignalLabel>('Semua');
+  const [actionFilter, setActionFilter] = useState<'Semua' | ManagerAction>('Semua');
   const [rsiFilter, setRsiFilter] = useState<'all' | 'oversold' | 'healthy' | 'overbought'>('all');
-  const [sortField, setSortField] = useState<SortField>('changePercent');
+  const [sortField, setSortField] = useState<SortField>('conviction');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   // Add ticker input
@@ -285,8 +297,9 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
 
     const list = stocks.filter((s) => {
+      if (tierFilter !== 'Semua' && s.tier !== tierFilter) return false;
       if (sectorFilter !== 'Semua' && s.sector !== sectorFilter) return false;
-      if (signalFilter !== 'Semua' && s.signal !== signalFilter) return false;
+      if (actionFilter !== 'Semua' && s.managerAction !== actionFilter) return false;
 
       if (rsiFilter === 'oversold' && (s.rsi14 === null || s.rsi14 > 35)) return false;
       if (rsiFilter === 'healthy' && (s.rsi14 === null || s.rsi14 < 35 || s.rsi14 > 65))
@@ -294,7 +307,7 @@ export default function App() {
       if (rsiFilter === 'overbought' && (s.rsi14 === null || s.rsi14 < 70)) return false;
 
       if (q) {
-        const hay = `${s.symbol} ${s.name} ${s.sector} ${s.catalystTitle}`.toLowerCase();
+        const hay = `${s.symbol} ${s.name} ${s.tier} ${s.sector} ${s.catalystTitle} ${s.macroTailwind}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -304,6 +317,10 @@ export default function App() {
       let cmp = 0;
       if (sortField === 'symbol') {
         cmp = a.symbol.localeCompare(b.symbol);
+      } else if (sortField === 'conviction') {
+        cmp = a.pillarScore.total - b.pillarScore.total;
+      } else if (sortField === 'riskReward') {
+        cmp = a.tradePlan.riskRewardRatio - b.tradePlan.riskRewardRatio;
       } else {
         const av = a[sortField] ?? -999999;
         const bv = b[sortField] ?? -999999;
@@ -311,52 +328,73 @@ export default function App() {
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [stocks, searchQuery, sectorFilter, signalFilter, rsiFilter, sortField, sortDir]);
+  }, [stocks, searchQuery, tierFilter, sectorFilter, actionFilter, rsiFilter, sortField, sortDir]);
 
   const summaryStats = useMemo(() => {
     const total = stocks.length;
-    const opportunityCount = stocks.filter(
-      (s) => s.signal === 'Oversold Rebound' || s.signal === 'Accumulation'
-    ).length;
-    const breakoutCount = stocks.filter((s) => s.signal === 'Breakout').length;
+    const strongBuyCount = stocks.filter((s) => s.managerAction === 'STRONG BUY SETUP').length;
+    const accumulateCount = stocks.filter((s) => s.managerAction === 'ACCUMULATE').length;
+    const volumeAccumCount = stocks.filter((s) => s.volumeFlowBias === 'Akumulasi').length;
     const avgDaily =
       total > 0 ? stocks.reduce((sum, s) => sum + s.changePercent, 0) / total : 0;
-    return { total, opportunityCount, breakoutCount, avgDaily };
+    return { total, strongBuyCount, accumulateCount, volumeAccumCount, avgDaily };
   }, [stocks]);
 
   const handleExportCsv = () => {
     const headers = [
       'Symbol',
       'Name',
+      'Tier',
       'Sector',
+      'Manager_Action',
+      'Conviction_Score',
+      'Pillar_Trend',
+      'Pillar_Valuation',
+      'Pillar_Flow',
+      'Pillar_Catalyst',
       'Price_USD',
       'Daily_Change_Pct',
-      '52W_Low',
-      '52W_High',
-      'Drawdown_From_52W_High_Pct',
+      'Entry_Low',
+      'Entry_High',
+      'Target_1',
+      'Target_2',
+      'Stop_Loss',
+      'Risk_Reward',
+      'Volume_Flow',
       'RSI_14',
-      'SMA_50',
-      'SMA_200',
+      'MACD_Hist',
+      'ATR_Pct',
+      'Drawdown_From_52W_High_Pct',
+      'Return_3M_Pct',
       'Return_6M_Pct',
-      'Volume_Ratio',
-      'Signal',
       'Catalyst_Date',
     ];
     const rows = filteredStocks.map((s) => [
       s.symbol,
       `"${s.name.replace(/"/g, '""')}"`,
+      `"${s.tier}"`,
       `"${s.sector}"`,
+      `"${s.managerAction}"`,
+      s.pillarScore.total,
+      s.pillarScore.trend,
+      s.pillarScore.valuation,
+      s.pillarScore.flow,
+      s.pillarScore.catalyst,
       s.price,
       s.changePercent,
-      s.fiftyTwoWeekLow,
-      s.fiftyTwoWeekHigh,
-      s.drawdownFromHighPct,
+      s.tradePlan.entryLow,
+      s.tradePlan.entryHigh,
+      s.tradePlan.target1,
+      s.tradePlan.target2,
+      s.tradePlan.stopLoss,
+      s.tradePlan.riskRewardRatio,
+      `"${s.volumeFlowBias}"`,
       s.rsi14 ?? '',
-      s.sma50 ?? '',
-      s.sma200 ?? '',
+      s.macdHistogram ?? '',
+      s.atrPct ?? '',
+      s.drawdownFromHighPct,
+      s.return3mPct ?? '',
       s.return6mPct ?? '',
-      s.volumeRatio,
-      `"${s.signal}"`,
       `"${s.catalystDate}"`,
     ]);
 
@@ -365,15 +403,16 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `meridian-us-screener-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `meridian-fund-screener-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
   const resetFilters = () => {
     setSearchQuery('');
+    setTierFilter('Semua');
     setSectorFilter('Semua');
-    setSignalFilter('Semua');
+    setActionFilter('Semua');
     setRsiFilter('all');
   };
 
@@ -390,9 +429,9 @@ export default function App() {
 
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof SlidersHorizontal }> = [
     { id: 'screener', label: 'Screener Saham', icon: SlidersHorizontal },
-    { id: 'catalysts', label: 'Katalis 2027', icon: CalendarClock },
+    { id: 'catalysts', label: 'Briefing & Katalis', icon: CalendarClock },
     { id: 'simulator', label: 'Simulasi Modal', icon: Calculator },
-    { id: 'cron', label: 'Cron & Deploy', icon: Clock3 },
+    { id: 'cron', label: 'Cron & Memo', icon: Clock3 },
   ];
 
   const formattedUpdated = fetchedAt
@@ -460,7 +499,7 @@ export default function App() {
           </nav>
 
           <div className="border-t border-slate-200 px-5 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            <div>Horizon Strategi: 6–12 Bulan</div>
+            <div>Arsitektur 3-Tier · 3–12 Bln</div>
             <div className="mt-1 font-mono tabular-nums">
               Pembaruan: {formattedUpdated}
             </div>
@@ -524,37 +563,37 @@ export default function App() {
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Saham AS Terpantau
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
-                      {summaryStats.total}
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {customSymbols.length} ticker kustom
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Zona Oversold &amp; Akumulasi
+                      Strong Buy Setup
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {summaryStats.opportunityCount}
+                      {summaryStats.strongBuyCount}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Kandidat masuk bertahap
+                      Keyakinan tinggi + R:R optimal
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Momentum Breakout
+                      Zona Accumulate
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sky-700 dark:text-sky-400">
-                      {summaryStats.breakoutCount}
+                      {summaryStats.accumulateCount}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Di atas SMA50 &amp; SMA200
+                      Kandidat cicil bertahap
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Arus Akumulasi 20H
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
+                      {summaryStats.volumeAccumCount} / {summaryStats.total}
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Volume beli institusional unggul
                     </div>
                   </div>
 
@@ -573,7 +612,7 @@ export default function App() {
                       {summaryStats.avgDaily.toFixed(2)}%
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Data live pasar AS
+                      {summaryStats.total} saham ({customSymbols.length} kustom)
                     </div>
                   </div>
                 </section>
@@ -587,7 +626,7 @@ export default function App() {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari ticker, nama emiten, atau katalis..."
+                        placeholder="Cari ticker, emiten, makro, atau katalis..."
                         aria-label="Cari saham"
                         className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-slate-300"
                       />
@@ -629,35 +668,48 @@ export default function App() {
                     <div className="text-xs text-slate-600 dark:text-slate-300">{tickerNotice}</div>
                   )}
 
-                  {/* Sector Segmented Filter + Signal/RSI Selectors */}
+                  {/* Tier Segmented Filter + Sector / Action / RSI Selectors */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
                     <div className="flex flex-wrap items-center gap-1">
-                      {SECTORS.map((sec) => (
+                      {TIERS.map((tier) => (
                         <button
-                          key={sec}
+                          key={tier}
                           type="button"
-                          onClick={() => setSectorFilter(sec)}
+                          onClick={() => setTierFilter(tier)}
                           className={`h-8 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                            sectorFilter === sec
+                            tierFilter === tier
                               ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
                           }`}
                         >
-                          {sec}
+                          {tier === 'Semua' ? 'Semua Tier' : tier}
                         </button>
                       ))}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       <select
-                        aria-label="Filter sinyal screener"
-                        value={signalFilter}
-                        onChange={(e) => setSignalFilter(e.target.value as 'Semua' | SignalLabel)}
+                        aria-label="Filter sektor saham"
+                        value={sectorFilter}
+                        onChange={(e) => setSectorFilter(e.target.value as 'Semua' | SectorKey)}
                         className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                       >
-                        {SIGNALS.map((sig) => (
-                          <option key={sig} value={sig}>
-                            {sig === 'Semua' ? 'Semua Sinyal' : sig}
+                        {SECTORS.map((sec) => (
+                          <option key={sec} value={sec}>
+                            {sec === 'Semua' ? 'Semua Sektor' : sec}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        aria-label="Filter rekomendasi aksi"
+                        value={actionFilter}
+                        onChange={(e) => setActionFilter(e.target.value as 'Semua' | ManagerAction)}
+                        className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      >
+                        {ACTIONS.map((act) => (
+                          <option key={act} value={act}>
+                            {act === 'Semua' ? 'Semua Aksi' : act}
                           </option>
                         ))}
                       </select>
@@ -701,7 +753,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* High-Density Screener Table */}
+                {/* High-Density Fund Manager Screener Table */}
                 <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
@@ -713,7 +765,16 @@ export default function App() {
                               onClick={() => handleSort('symbol')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              Emiten {renderSortIcon('symbol')}
+                              Emiten &amp; Tier {renderSortIcon('symbol')}
+                            </button>
+                          </th>
+                          <th className="px-3 py-3 font-medium">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('conviction')}
+                              className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+                            >
+                              Skor &amp; Aksi {renderSortIcon('conviction')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
@@ -737,10 +798,10 @@ export default function App() {
                           <th className="px-3 py-3 font-medium text-right">
                             <button
                               type="button"
-                              onClick={() => handleSort('drawdownFromHighPct')}
+                              onClick={() => handleSort('riskReward')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              Dari 52M High {renderSortIcon('drawdownFromHighPct')}
+                              R:R &amp; Target {renderSortIcon('riskReward')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
@@ -749,32 +810,23 @@ export default function App() {
                               onClick={() => handleSort('rsi14')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              RSI 14 {renderSortIcon('rsi14')}
+                              RSI &amp; Arus {renderSortIcon('rsi14')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
                             <button
                               type="button"
-                              onClick={() => handleSort('return6mPct')}
+                              onClick={() => handleSort('drawdownFromHighPct')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              6 Bulan {renderSortIcon('return6mPct')}
-                            </button>
-                          </th>
-                          <th className="px-3 py-3 font-medium text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleSort('volumeRatio')}
-                              className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
-                            >
-                              Vol Ratio {renderSortIcon('volumeRatio')}
+                              Dari 52M High {renderSortIcon('drawdownFromHighPct')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-center whitespace-nowrap">
                             Tren 30H
                           </th>
                           <th className="px-4 py-3 font-medium whitespace-nowrap">
-                            Sinyal &amp; Katalis
+                            Katalis &amp; Horizon
                           </th>
                         </tr>
                       </thead>
@@ -784,7 +836,10 @@ export default function App() {
                           Array.from({ length: 8 }).map((_, i) => (
                             <tr key={`skeleton-${i}`} className="h-14">
                               <td className="px-4 py-3">
-                                <div className="h-4 w-28 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                                <div className="h-4 w-32 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="h-4 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
                                 <div className="ml-auto h-4 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
@@ -793,16 +848,13 @@ export default function App() {
                                 <div className="ml-auto h-4 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
+                                <div className="ml-auto h-4 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="ml-auto h-4 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                              </td>
+                              <td className="px-3 py-3">
                                 <div className="ml-auto h-4 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="ml-auto h-4 w-10 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="ml-auto h-4 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="ml-auto h-4 w-10 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
                                 <div className="mx-auto h-5 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
@@ -846,12 +898,25 @@ export default function App() {
                                     <span className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-50">
                                       {stock.symbol}
                                     </span>
-                                    <span className="max-w-[160px] truncate text-xs text-slate-500 dark:text-slate-400">
+                                    <span className="max-w-[140px] truncate text-xs text-slate-500 dark:text-slate-400">
                                       {stock.name}
                                     </span>
                                   </div>
                                   <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                                    {stock.sector} · Risiko {stock.riskLevel}
+                                    {stock.tier} · {stock.sector}
+                                  </div>
+                                </td>
+
+                                <td className="px-3 py-3">
+                                  <div
+                                    className={`text-xs font-bold whitespace-nowrap ${getActionColorClass(
+                                      stock.managerAction
+                                    )}`}
+                                  >
+                                    {stock.managerAction}
+                                  </div>
+                                  <div className="mt-0.5 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                                    {stock.pillarScore.total}/100 · {stock.signal}
                                   </div>
                                 </td>
 
@@ -870,44 +935,42 @@ export default function App() {
                                   {stock.changePercent.toFixed(2)}%
                                 </td>
 
+                                <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                    1:{stock.tradePlan.riskRewardRatio.toFixed(1)}
+                                  </div>
+                                  <div className="mt-0.5 text-emerald-700 dark:text-emerald-400">
+                                    TP2 +{stock.tradePlan.target2Pct.toFixed(0)}%
+                                  </div>
+                                </td>
+
+                                <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                                  <div
+                                    className={`font-medium ${
+                                      stock.rsi14 !== null && stock.rsi14 <= 35
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : stock.rsi14 !== null && stock.rsi14 >= 70
+                                        ? 'text-amber-700 dark:text-amber-400'
+                                        : 'text-slate-700 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    RSI {stock.rsi14 !== null ? stock.rsi14.toFixed(1) : '—'}
+                                  </div>
+                                  <div
+                                    className={`mt-0.5 font-sans ${
+                                      stock.volumeFlowBias === 'Akumulasi'
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : stock.volumeFlowBias === 'Distribusi'
+                                        ? 'text-red-700 dark:text-red-400'
+                                        : 'text-slate-500 dark:text-slate-400'
+                                    }`}
+                                  >
+                                    {stock.volumeFlowBias}
+                                  </div>
+                                </td>
+
                                 <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
                                   {stock.drawdownFromHighPct.toFixed(1)}%
-                                </td>
-
-                                <td
-                                  className={`px-3 py-3 text-right font-mono text-xs font-medium tabular-nums ${
-                                    stock.rsi14 !== null && stock.rsi14 <= 35
-                                      ? 'text-emerald-700 dark:text-emerald-400'
-                                      : stock.rsi14 !== null && stock.rsi14 >= 70
-                                      ? 'text-amber-700 dark:text-amber-400'
-                                      : 'text-slate-700 dark:text-slate-300'
-                                  }`}
-                                >
-                                  {stock.rsi14 !== null ? stock.rsi14.toFixed(1) : '—'}
-                                </td>
-
-                                <td
-                                  className={`px-3 py-3 text-right font-mono text-xs tabular-nums ${
-                                    stock.return6mPct === null
-                                      ? 'text-slate-400'
-                                      : stock.return6mPct >= 0
-                                      ? 'text-emerald-700 dark:text-emerald-400'
-                                      : 'text-red-700 dark:text-red-400'
-                                  }`}
-                                >
-                                  {stock.return6mPct === null
-                                    ? '—'
-                                    : `${stock.return6mPct > 0 ? '+' : ''}${stock.return6mPct.toFixed(1)}%`}
-                                </td>
-
-                                <td
-                                  className={`px-3 py-3 text-right font-mono text-xs tabular-nums ${
-                                    stock.volumeRatio >= 1.6
-                                      ? 'font-semibold text-amber-700 dark:text-amber-400'
-                                      : 'text-slate-600 dark:text-slate-400'
-                                  }`}
-                                >
-                                  {stock.volumeRatio.toFixed(2)}x
                                 </td>
 
                                 <td className="px-3 py-3 text-center">
@@ -915,15 +978,11 @@ export default function App() {
                                 </td>
 
                                 <td className="px-4 py-3">
-                                  <div
-                                    className={`text-xs font-semibold ${getSignalColorClass(
-                                      stock.signal
-                                    )}`}
-                                  >
-                                    {stock.signal}
+                                  <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                                    {stock.catalystDate} · {stock.horizonLabel}
                                   </div>
                                   <div className="mt-0.5 max-w-[210px] truncate text-xs text-slate-500 dark:text-slate-400">
-                                    {stock.catalystDate} · {stock.catalystTitle}
+                                    {stock.catalystTitle}
                                   </div>
                                 </td>
                               </tr>
@@ -961,7 +1020,7 @@ export default function App() {
           </main>
 
           <footer className="border-t border-slate-200 px-6 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Data pasar bersumber langsung dari Yahoo Finance / Stooq dan bersifat edukatif, bukan nasihat keuangan. Klik baris saham mana pun untuk detail grafik 1 tahun dan simulasi modal.
+            Data pasar bersumber langsung dari Yahoo Finance / Stooq. Skor 4-Pilar dan Trade Plan ATR bersifat riset kuantitatif edukatif, bukan nasihat keuangan. Klik baris saham untuk rincian 4-Pilar dan simulasi modal.
           </footer>
         </div>
       </div>
