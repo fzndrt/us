@@ -961,7 +961,12 @@ async function dispatchNotifications(
     discordConfigured,
   };
 
-  if (alerts.length === 0 && !forceTest) return sent;
+  const alwaysNotify =
+    forceTest ||
+    process.env.TELEGRAM_ALWAYS_NOTIFY === '1' ||
+    process.env.TELEGRAM_ALWAYS_NOTIFY === 'true';
+
+  if (alerts.length === 0 && !alwaysNotify) return sent;
 
   let message: string;
   if (alerts.length > 0) {
@@ -978,7 +983,7 @@ async function dispatchNotifications(
       const sign = s.changePercent >= 0 ? '+' : '';
       return `• ${s.symbol} ($${s.price.toFixed(2)} | ${sign}${s.changePercent.toFixed(2)}% | RSI ${s.rsi14 ?? '-'}) — ${s.signal}`;
     });
-    message = `Meridian US Screener — Tes Koneksi Berhasil (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)\nBelum ada saham melewati ambang alert. Cuplikan pantauan:\n\n${sample.join('\n')}`;
+    message = `Meridian US Screener — Ping Cron Aktif (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)\nBelum ada saham melewati ambang alert. Cuplikan pantauan:\n\n${sample.join('\n')}`;
   }
 
   if (tg.configured) {
@@ -1002,14 +1007,23 @@ async function dispatchNotifications(
         const errBody = (await tgRes.json().catch(() => null)) as {
           description?: string;
         } | null;
-        sent.telegramError = errBody?.description || `Telegram HTTP ${tgRes.status}`;
+        const desc = errBody?.description || `Telegram HTTP ${tgRes.status}`;
+        if (/bots can't send messages to bots/i.test(desc)) {
+          sent.telegramError =
+            "TELEGRAM_CHAT_ID berisi ID Bot, bukan Chat ID akun Telegram Anda. Ambil User/Chat ID pribadi Anda dari @userinfobot.";
+        } else if (/chat not found/i.test(desc)) {
+          sent.telegramError =
+            'Chat tidak ditemukan. Pastikan TELEGRAM_CHAT_ID benar dan Anda sudah menekan /start pada bot Telegram Anda.';
+        } else {
+          sent.telegramError = desc;
+        }
       }
     } catch {
       sent.telegramError = 'Gagal terhubung ke Telegram API (timeout/jaringan)';
     }
-  } else if (forceTest) {
+  } else if (alwaysNotify) {
     sent.telegramError =
-      'Environment variable TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum terdeteksi di server.';
+      'Environment variable TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum terdeteksi di server (pastikan sudah Redeploy di Vercel setelah menambah Env).';
   }
 
   if (discordConfigured) {

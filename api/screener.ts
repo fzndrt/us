@@ -1,4 +1,4 @@
-import { runScreener, sanitizeSymbols } from '../lib/screenerEngine.ts';
+import { runScreener, sanitizeSymbols } from '../lib/screenerEngine';
 
 interface VercelLikeRequest {
   method?: string;
