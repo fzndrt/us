@@ -3,7 +3,7 @@ import {
   DEFAULT_ALERT_THRESHOLDS,
   runCronScan,
   sanitizeSymbols,
-} from '../lib/screenerEngine';
+} from '../lib/screenerEngine.js';
 
 interface VercelLikeRequest {
   method?: string;

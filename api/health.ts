@@ -1,4 +1,4 @@
-import { getLastCronSnapshot } from '../lib/screenerEngine';
+import { getLastCronSnapshot } from '../lib/screenerEngine.js';
 
 interface VercelLikeRequest {
   method?: string;
