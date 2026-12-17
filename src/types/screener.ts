@@ -100,7 +100,10 @@ export interface CronRunResult {
   }>;
   notificationsSent: {
     telegram: boolean;
+    telegramConfigured: boolean;
+    telegramError: string | null;
     discord: boolean;
+    discordConfigured: boolean;
   };
 }
 

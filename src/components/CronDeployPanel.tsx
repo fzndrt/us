@@ -19,6 +19,7 @@ export function CronDeployPanel({
 }: CronDeployPanelProps) {
   const [cronResult, setCronResult] = useState<CronRunResult | null>(null);
   const [testing, setTesting] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -37,12 +38,15 @@ export function CronDeployPanel({
     }
   };
 
-  const handleTestCron = async () => {
-    setTesting(true);
+  const runCronRequest = async (sendTelegramTest: boolean) => {
+    if (sendTelegramTest) setTestingTelegram(true);
+    else setTesting(true);
     setTestError(null);
+
     try {
+      const notifyParam = sendTelegramTest ? 'notify=1&forceTest=1' : 'notify=0';
       const res = await fetch(
-        `/api/cron?notify=0&rsiOversold=${thresholds.rsiOversold}&dailyMovePct=${thresholds.dailyMovePct}&volumeSpike=${thresholds.volumeSpike}`
+        `/api/cron?${notifyParam}&rsiOversold=${thresholds.rsiOversold}&dailyMovePct=${thresholds.dailyMovePct}&volumeSpike=${thresholds.volumeSpike}`
       );
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
@@ -55,6 +59,7 @@ export function CronDeployPanel({
       );
     } finally {
       setTesting(false);
+      setTestingTelegram(false);
     }
   };
 
@@ -76,19 +81,35 @@ export function CronDeployPanel({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleTestCron}
-          disabled={testing}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap shrink-0 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-        >
-          {testing ? (
-            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Play className="h-3.5 w-3.5" />
-          )}
-          {testing ? 'Memindai /api/cron...' : 'Uji Ping /api/cron Sekarang'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => runCronRequest(false)}
+            disabled={testing || testingTelegram}
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {testing ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {testing ? 'Memindai...' : 'Uji Ping /api/cron'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => runCronRequest(true)}
+            disabled={testing || testingTelegram}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap shrink-0 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+          >
+            {testingTelegram ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {testingTelegram ? 'Mengirim ke Telegram...' : 'Kirim Tes Telegram'}
+          </button>
+        </div>
       </div>
 
       {/* Alert Rule Controls + Client Auto-Refresh */}
@@ -208,7 +229,28 @@ export function CronDeployPanel({
                 <span>Alert terpicu: {cronResult.alertCount}</span>
                 <span aria-hidden="true">·</span>
                 <span>Durasi: {cronResult.durationMs} ms</span>
+                <span aria-hidden="true">·</span>
+                <span
+                  className={
+                    cronResult.notificationsSent.telegram
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : cronResult.notificationsSent.telegramConfigured
+                      ? 'text-slate-600 dark:text-slate-300'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }
+                >
+                  {cronResult.notificationsSent.telegram
+                    ? 'Telegram: Terkirim'
+                    : cronResult.notificationsSent.telegramConfigured
+                    ? 'Telegram: Siap (Env Terdeteksi)'
+                    : 'Telegram: Env Belum Terdeteksi'}
+                </span>
               </div>
+              {cronResult.notificationsSent.telegramError && (
+                <div className="mt-1.5 text-xs text-red-700 dark:text-red-400">
+                  Catatan Telegram: {cronResult.notificationsSent.telegramError}
+                </div>
+              )}
             </div>
             <span className="font-mono text-xs tabular-nums text-emerald-700 dark:text-emerald-400">
               HTTP 200 OK

@@ -113,7 +113,10 @@ export interface CronRunResult {
   }>;
   notificationsSent: {
     telegram: boolean;
+    telegramConfigured: boolean;
+    telegramError: string | null;
     discord: boolean;
+    discordConfigured: boolean;
   };
 }
 
@@ -919,42 +922,97 @@ function isValidDiscordWebhook(urlString: string): boolean {
   }
 }
 
-async function dispatchNotifications(alerts: ScreenerAlert[], checkedAt: string) {
-  const sent = { telegram: false, discord: false };
-  if (alerts.length === 0) return sent;
+function readTelegramConfig(): { token: string; chatId: string; configured: boolean } {
+  const token = (
+    process.env.TELEGRAM_BOT_TOKEN ||
+    process.env.BOT_TOKEN ||
+    ''
+  ).trim();
+  const chatId = (
+    process.env.TELEGRAM_CHAT_ID ||
+    process.env.TELEGRAM_BOT_ID ||
+    process.env.CHAT_ID ||
+    process.env.BOT_ID ||
+    ''
+  ).trim();
 
-  const lines = alerts.slice(0, 8).map((a) => {
-    const sign = a.changePercent >= 0 ? '+' : '';
-    return `• ${a.symbol} ($${a.price.toFixed(2)} | ${sign}${a.changePercent.toFixed(2)}%) — ${a.triggers.join(', ')}`;
-  });
+  return {
+    token,
+    chatId,
+    configured: Boolean(token && chatId),
+  };
+}
 
-  const message = `Meridian US Screener Alert (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)\n\n${lines.join('\n')}`;
+async function dispatchNotifications(
+  alerts: ScreenerAlert[],
+  stocks: ScreenedStock[],
+  checkedAt: string,
+  forceTest = false
+) {
+  const tg = readTelegramConfig();
+  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim() ?? '';
+  const discordConfigured = Boolean(discordUrl && isValidDiscordWebhook(discordUrl));
 
-  const tgToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const tgChatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (tgToken && tgChatId) {
+  const sent = {
+    telegram: false,
+    telegramConfigured: tg.configured,
+    telegramError: null as string | null,
+    discord: false,
+    discordConfigured,
+  };
+
+  if (alerts.length === 0 && !forceTest) return sent;
+
+  let message: string;
+  if (alerts.length > 0) {
+    const lines = alerts.slice(0, 8).map((a) => {
+      const sign = a.changePercent >= 0 ? '+' : '';
+      return `• ${a.symbol} ($${a.price.toFixed(2)} | ${sign}${a.changePercent.toFixed(2)}%) — ${a.triggers.join(', ')}`;
+    });
+    const header = forceTest
+      ? `Meridian US Screener — Tes Alert (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)`
+      : `Meridian US Screener Alert (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)`;
+    message = `${header}\n\n${lines.join('\n')}`;
+  } else {
+    const sample = stocks.slice(0, 5).map((s) => {
+      const sign = s.changePercent >= 0 ? '+' : '';
+      return `• ${s.symbol} ($${s.price.toFixed(2)} | ${sign}${s.changePercent.toFixed(2)}% | RSI ${s.rsi14 ?? '-'}) — ${s.signal}`;
+    });
+    message = `Meridian US Screener — Tes Koneksi Berhasil (${checkedAt.slice(0, 16).replace('T', ' ')} UTC)\nBelum ada saham melewati ambang alert. Cuplikan pantauan:\n\n${sample.join('\n')}`;
+  }
+
+  if (tg.configured) {
     try {
       const tgRes = await fetch(
-        `https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`,
+        `https://api.telegram.org/bot${encodeURIComponent(tg.token)}/sendMessage`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            chat_id: tgChatId,
+            chat_id: tg.chatId,
             text: message,
             disable_web_page_preview: true,
           }),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(6000),
         }
       );
-      sent.telegram = tgRes.ok;
+      if (tgRes.ok) {
+        sent.telegram = true;
+      } else {
+        const errBody = (await tgRes.json().catch(() => null)) as {
+          description?: string;
+        } | null;
+        sent.telegramError = errBody?.description || `Telegram HTTP ${tgRes.status}`;
+      }
     } catch {
-      sent.telegram = false;
+      sent.telegramError = 'Gagal terhubung ke Telegram API (timeout/jaringan)';
     }
+  } else if (forceTest) {
+    sent.telegramError =
+      'Environment variable TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum terdeteksi di server.';
   }
 
-  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
-  if (discordUrl && isValidDiscordWebhook(discordUrl)) {
+  if (discordConfigured) {
     try {
       const dcRes = await fetch(discordUrl, {
         method: 'POST',
@@ -975,6 +1033,7 @@ export async function runCronScan(options?: {
   symbols?: string[];
   thresholds?: AlertThresholds;
   notify?: boolean;
+  forceTest?: boolean;
 }): Promise<CronRunResult> {
   const startedAt = Date.now();
   const envSymbols = process.env.CRON_SYMBOLS;
@@ -983,10 +1042,20 @@ export async function runCronScan(options?: {
   const alerts = evaluateAlerts(screener.stocks, options?.thresholds ?? DEFAULT_ALERT_THRESHOLDS);
 
   const checkedAt = new Date().toISOString();
+  const tg = readTelegramConfig();
+  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim() ?? '';
+  const discordConfigured = Boolean(discordUrl && isValidDiscordWebhook(discordUrl));
+
   const notificationsSent =
     options?.notify !== false
-      ? await dispatchNotifications(alerts, checkedAt)
-      : { telegram: false, discord: false };
+      ? await dispatchNotifications(alerts, screener.stocks, checkedAt, options?.forceTest ?? false)
+      : {
+          telegram: false,
+          telegramConfigured: tg.configured,
+          telegramError: null,
+          discord: false,
+          discordConfigured,
+        };
 
   const topOpportunities = [...screener.stocks]
     .sort((a, b) => {

@@ -69,6 +69,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   try {
     const customSymbols = req.query.symbols ? sanitizeSymbols(req.query.symbols) : undefined;
     const notify = req.query.notify !== '0' && req.query.notify !== 'false';
+    const forceTest = req.query.forceTest === '1' || req.query.forceTest === 'true';
 
     const thresholds = {
       rsiOversold: parseBoundedNumber(
@@ -95,6 +96,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       symbols: customSymbols,
       thresholds,
       notify,
+      forceTest,
     });
 
     res.setHeader('Cache-Control', 'no-store');
