@@ -1,0 +1,6 @@
+{
+  "name": "Meridian US Stock Screener",
+  "description": "Screener saham AS berbasis data live untuk horizon hold 6–12 bulan, lengkap dengan pelacak katalis, simulasi modal fraksional, dan endpoint cronjob 5 menit siap deploy ke Vercel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

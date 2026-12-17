@@ -1,0 +1,31 @@
+name: Ping Vercel US Stock Screener Cron
+
+on:
+  schedule:
+    # Runs every 5 minutes (note: GitHub Actions scheduled runs may have slight queue delay;
+    # for strict 5-minute intervals, use cron-job.org pointing to /api/cron).
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel /api/cron endpoint
+        env:
+          VERCEL_APP_URL: ${{ secrets.VERCEL_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$VERCEL_APP_URL" ]; then
+            echo "Set VERCEL_APP_URL in GitHub Repository Secrets (e.g. https://your-app.vercel.app)"
+            exit 0
+          fi
+
+          if [ -n "$CRON_SECRET" ]; then
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              "${VERCEL_APP_URL%/}/api/cron"
+          else
+            curl --fail --silent --show-error \
+              "${VERCEL_APP_URL%/}/api/cron"
+          fi
