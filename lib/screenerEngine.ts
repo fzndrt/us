@@ -1,14 +1,20 @@
 import {
+  DilutionStatus,
   fetchVerifiedBatch,
   FinancialHealthGrade,
+  InsiderSignal,
   MarketCapBucket,
+  QuarterlyTrendLabel,
   SecFilingEvent,
   VerifiedFundamentals,
 } from './verifiedData.js';
 
 export type {
+  DilutionStatus,
   FinancialHealthGrade,
+  InsiderSignal,
   MarketCapBucket,
+  QuarterlyTrendLabel,
   SecFilingCategory,
   SecFilingEvent,
   VerifiedFundamentals,
@@ -27,6 +33,45 @@ export type ConvictionTier =
   | 'Tier 2 · Asymmetric Inflection'
   | 'Tier 3 · Micro/Small Biner'
   | 'Custom';
+
+export type StageStatus =
+  | 'Stage 2 · Uptrend Institusional'
+  | 'Stage 1 · Base Akumulasi'
+  | 'Stage 3 · Distribusi / Extended'
+  | 'Stage 4 · Downtrend';
+
+export type PendingDealType =
+  | 'Rencana Kontrak / Proyek'
+  | 'Rencana Akuisisi / M&A'
+  | 'Persetujuan Regulasi / FDA / NRC'
+  | 'Ekspansi Kapasitas / Kemitraan';
+
+export type PendingDealStatus =
+  | 'Terealisasi / Ditandatangani (SEC 8-K)'
+  | 'Tahap Final / Proses Resmi'
+  | 'Tahap Rencana / Negosiasi';
+
+export interface PendingDealSeed {
+  dealType: PendingDealType;
+  status: 'Tahap Final / Proses Resmi' | 'Tahap Rencana / Negosiasi';
+  headline: string;
+  explanation: string;
+  baseProbabilityPct: number;
+  supportingFactors: string[];
+  blockingRisk: string;
+}
+
+export interface PendingDealAssessment {
+  dealType: PendingDealType;
+  status: PendingDealStatus;
+  headline: string;
+  explanation: string;
+  probabilityPct: number;
+  probabilityLabel: 'Tinggi (≥70%)' | 'Menengah (50%–69%)' | 'Spekulatif (<50%)';
+  probabilityBasis: string;
+  supportingFactors: string[];
+  blockingRisk: string;
+}
 
 export type SignalLabel =
   | 'Oversold Rebound'
@@ -61,6 +106,7 @@ export interface StockMetadata {
   thesis: string;
   keyRisk: string;
   suggestedAllocation: string;
+  pendingDealSeed: PendingDealSeed;
 }
 
 export interface PricePoint {
@@ -134,9 +180,13 @@ export interface ScreenedStock {
   return3mPct: number | null;
   return6mPct: number | null;
   return1yPct: number | null;
+  rsVsSpy6mPct: number | null;
+  rsVsSpy1yPct: number | null;
+  stageStatus: StageStatus;
   impliedUpsidePct: number | null;
   analystUpsidePct: number | null;
   verified: VerifiedFundamentals;
+  pendingDeal: PendingDealAssessment;
   signal: SignalLabel;
   managerAction: ManagerAction;
   pillarScore: FivePillarScore;
@@ -161,11 +211,17 @@ export interface ScreenerAlert {
   marketCapUsd: number | null;
   marketCapBucket: MarketCapBucket;
   financialHealthGrade: FinancialHealthGrade;
+  dilutionStatus: DilutionStatus;
+  quarterlyTrendLabel: QuarterlyTrendLabel;
+  insiderSignal: InsiderSignal;
+  rsVsSpy6mPct: number | null;
+  stageStatus: StageStatus;
   revenueGrowthYoY: number | null;
   analystTargetAvg: number | null;
   analystUpsidePct: number | null;
   hasFreshMajorFiling: boolean;
   latestSecEvent: SecFilingEvent | null;
+  pendingDeal: PendingDealAssessment;
   supplyBottleneck: string;
   signal: SignalLabel;
   managerAction: ManagerAction;
@@ -182,6 +238,8 @@ export interface ScreenerAlert {
 export interface ScreenerResponse {
   status: 'ok';
   fetchedAt: string;
+  spyReturn6mPct: number | null;
+  spyReturn1yPct: number | null;
   totalRequested: number;
   totalLoaded: number;
   failedSymbols: string[];
@@ -204,11 +262,14 @@ export interface CronRunResult {
     price: number;
     changePercent: number;
     rsi14: number | null;
+    rsVsSpy6mPct: number | null;
+    stageStatus: StageStatus;
     drawdownFromHighPct: number;
     signal: SignalLabel;
     managerAction: ManagerAction;
     convictionScore: number;
     riskRewardRatio: number;
+    dealProbabilityPct: number;
     hasFreshMajorFiling: boolean;
   }>;
   memoPreview: string;
@@ -235,12 +296,12 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
 
 /**
  * 22-Stock Small & Mid-Cap Multibagger Runway Universe ($88M - $15B Market Cap)
- * Deliberately excludes bloated $1T-$3T mega-caps (NVDA/TSM/MU) so capital gain runway remains open,
- * focusing on real physical supply bottlenecks, defense/space/energy infrastructure, and SEC-verifiable catalysts.
+ * Tailored for 6–18+ month (semesteran sampai tahunan) capital gain investors.
+ * Includes detailed Pending Deal / Acquisition / Contract Probability models.
  */
 export const CURATED_UNIVERSE: StockMetadata[] = [
   // =========================================================================
-  // TIER 1 · SUPPLY BOTTLENECK (Mid/Small-Cap dengan Pendapatan & Kas Riil)
+  // TIER 1 · SUPPLY BOTTLENECK
   // =========================================================================
   {
     symbol: 'MOD',
@@ -255,9 +316,22 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
     macroTailwind:
       'Setiap peningkatan kepadatan daya chip AI memaksa transisi dari pendingin udara ke pendingin cair dengan backlog multi-tahun.',
     thesis:
-      'Pemain mid-cap thermal management dengan pertumbuhan segmen data center pesat dan ruang ekspansi kapitalisasi pasar jauh lebih lega dibanding raksasa chip.',
+      'Pemain mid-cap thermal management dengan pertumbuhan segmen data center pesat, arus kas operasi positif, dan disiplin buyback anti-dilusi.',
     keyRisk: 'Perlambatan belanja modal data center atau persaingan agresif produsen HVAC besar.',
     suggestedAllocation: '15%–20% (Core Mid-Cap)',
+    pendingDealSeed: {
+      dealType: 'Ekspansi Kapasitas / Kemitraan',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Kontrak Multi-Tahun Pendingin Cair Hyperscaler & Akuisisi Bolt-On Thermal',
+      explanation:
+        'Modine tengah menyelesaikan ekspansi lini chiller & CDU baru di AS/Eropa sekaligus memfinalisasi pasokan jangka panjang dengan hyperscaler AI serta akuisisi bolt-on untuk mempercepat kapasitas.',
+      baseProbabilityPct: 74,
+      supportingFactors: [
+        'Arus kas operasi positif dan rekam jejak akuisisi thermal (Scott Springfield) yang sukses terintegrasi',
+        'Backlog permintaan liquid cooling GPU generasi baru melampaui kapasitas industri saat ini',
+      ],
+      blockingRisk: 'Penundaan jadwal konstruksi pusat data pelanggan atau tekanan margin dari kompetitor besar.',
+    },
   },
   {
     symbol: 'MP',
@@ -275,6 +349,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Neraca kas kuat (Net Cash) dengan peningkatan margin seiring hilirisasi dari konsentrat mentah ke oksida NdPr dan magnet jadi.',
     keyRisk: 'Fluktuasi harga spot NdPr global dan eksekusi ramp-up fasilitas magnet.',
     suggestedAllocation: '15%–20% (Supply Core)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Kontrak Pasokan Magnet Tahap Komersial Tambahan (Otomotif & Pertahanan AS)',
+      explanation:
+        'Selain perjanjian awal dengan GM, MP sedang dalam tahap kualifikasi komersial pasokan magnet NdFeB buatan Texas untuk kontraktor pertahanan AS dan OEM EV/robotika guna memutus ketergantungan impor Tiongkok.',
+      baseProbabilityPct: 70,
+      supportingFactors: [
+        'Fasilitas Independence Texas sudah memproduksi logam & magnet awal dengan dukungan insentif pemerintah AS',
+        'Posisi Net Cash kuat memberi napas finansial penuh hingga skala komersial tercapai',
+      ],
+      blockingRisk: 'Harga spot NdPr bertahan terlalu rendah atau hambatan teknis peningkatan yield pabrik magnet.',
+    },
   },
   {
     symbol: 'KTOS',
@@ -292,6 +379,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Perusahaan mid-cap pertahanan murni dengan teknologi teruji lapangan dan potensi re-rating besar bila kontrak produksi penuh ditandatangani.',
     keyRisk: 'Penundaan persetujuan anggaran Pentagon dan siklus penerimaan kontrak yang tidak merata.',
     suggestedAllocation: '15%–20% (Defense Core)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Tanda Tangan Kontrak Produksi Penuh (Program of Record) Drone Valkyrie & Hipersonik',
+      explanation:
+        'Kratos sedang menunggu transisi dari fase uji coba ke kontrak produksi penuh multi-tahun dari Korps Marinir/AU AS untuk drone XQ-58A Valkyrie serta paket peluncuran uji hipersonik (MACH-TB).',
+      baseProbabilityPct: 72,
+      supportingFactors: [
+        'Valkyrie sudah terbang uji berulang bersama Pentagon dengan biaya jauh lebih murah dari jet tempur',
+        'Anggaran pertahanan AS memprioritaskan sistem otonom murah dan teknologi hipersonik',
+      ],
+      blockingRisk: 'Keterlambatan pengesahan anggaran Kongres AS (Continuing Resolution) atau pemilihan vendor pesaing.',
+    },
   },
   {
     symbol: 'IREN',
@@ -309,6 +409,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Aset daya dan pusat data berbiaya listrik rendah memberi leverage pertumbuhan pendapatan tinggi saat kapasitas dialihkan ke kontrak AI.',
     keyRisk: 'Sensitivitas jangka pendek terhadap volatilitas kripto dan kebutuhan CapEx pembangunan AI.',
     suggestedAllocation: '10%–15% (Infra Growth)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Penandatanganan Kontrak Sewa Colocation AI Hyperscaler di Situs Sweetwater (1.4 GW)',
+      explanation:
+        'IREN sedang menegosiasikan perjanjian colocation AI jangka panjang untuk situs daya besar (Sweetwater & Childress) dengan hyperscaler/laboratorium AI. Jika ditandatangani, valuasi dapat re-rating dari penambang ke infrastruktur AI.',
+      baseProbabilityPct: 58,
+      supportingFactors: [
+        'Memiliki interkoneksi listrik terbarukan skala gigawatt yang sudah disetujui di Texas',
+        'Kelangkaan pasokan listrik siap pakai memaksa hyperscaler membayar premi untuk situs siap bangun',
+      ],
+      blockingRisk: 'Negosiasi pembiayaan CapEx terlalu mahal atau hyperscaler memilih lokasi dengan latensi lebih dekat kota besar.',
+    },
   },
   {
     symbol: 'APLD',
@@ -326,6 +439,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Kapitalisasi pasar masih di kisaran $3B–$4B sehingga setiap kontrak sewa kampus ratusan MW baru menciptakan ruang re-rating berlipat.',
     keyRisk: 'Beban utang konstruksi tinggi dan ketergantungan pada jadwal penyelesaian proyek.',
     suggestedAllocation: '10%–15% (Infra Growth)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Eksekusi Sewa 15 Tahun Kampus AI Ellendale (400MW) & Opsi Ekspansi Hyperscaler',
+      explanation:
+        'Applied Digital dalam proses finalisasi dan serah terima bertahap kontrak sewa kampus HPC ratusan megawatt bersama penyewa hyperscaler utama serta pendanaan proyek Macquarie.',
+      baseProbabilityPct: 72,
+      supportingFactors: [
+        'Didukung investasi ekuitas strategis dari institusi infrastruktur (Macquarie) dan ekosistem GPU AI',
+        'Pertumbuhan pendapatan >150% YoY membuktikan permintaan kapasitas HPC riil',
+      ],
+      blockingRisk: 'Keterlambatan konstruksi atau pembengkakan biaya bunga pembiayaan proyek.',
+    },
   },
   {
     symbol: 'AXSM',
@@ -343,6 +469,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Berbeda dari biotech pra-pendapatan, AXSM sudah memiliki mesin pendapatan komersial aktif plus pipeline lanjutan.',
     keyRisk: 'Kecepatan adopsi asuransi kesehatan dan biaya pemasaran komersial.',
     suggestedAllocation: '12%–15% (Commercial Bio)',
+    pendingDealSeed: {
+      dealType: 'Persetujuan Regulasi / FDA / NRC',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Persetujuan Label Tambahan FDA (Agitasi Alzheimer) & Potensi Target Buyout Big Pharma',
+      explanation:
+        'Axsome mengajukan perluasan indikasi Auvelity untuk agitasi Alzheimer (pasar multi-miliar dolar) sambil mempercepat penjualan komersial; profil produk komersial CNS yang tumbuh cepat juga menjadikannya kandidat akuisisi farmasi besar.',
+      baseProbabilityPct: 68,
+      supportingFactors: [
+        'Obat utama Auvelity sudah disetujui FDA dan mencatat lonjakan resep komersial beruntun',
+        'Data klinis Fase 3 indikasi agitasi Alzheimer menunjukkan efikasi bermakna',
+      ],
+      blockingRisk: 'Permintaan data tambahan dari FDA (CRL) atau perlambatan cakupan asuransi.',
+    },
   },
   {
     symbol: 'ASTS',
@@ -360,10 +499,23 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Cadangan kas melimpah (> $2B) dan infleksi pendapatan awal yang sangat cepat menciptakan peluang ekspansi skala global.',
     keyRisk: 'Penundaan jadwal peluncuran roket atau gangguan teknis satelit di orbit.',
     suggestedAllocation: '10%–15% (Space Leader)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Aktivasi Komersial Penuh AT&T/Verizon/Vodafone & Kontrak Pemerintah AS (SDA)',
+      explanation:
+        'ASTS tengah mempercepat peluncuran gelombang satelit BlueBird Block 2 untuk mengaktifkan layanan broadband komersial penuh bersama operator telekomunikasi global serta potensi perluasan kontrak pertahanan AS.',
+      baseProbabilityPct: 70,
+      supportingFactors: [
+        'Cadangan kas >$2B dan perjanjian definitif sudah ditandatangani dengan AT&T, Verizon, dan Vodafone',
+        'Pendapatan mulai mengalami infleksi tajam seiring aktivasi kontrak awal',
+      ],
+      blockingRisk: 'Kegagalan roket peluncur atau keterlambatan produksi massal satelit Block 2.',
+    },
   },
 
   // =========================================================================
-  // TIER 2 · ASYMMETRIC INFLECTION (Small-Cap $1B-$4B, Ruang Re-Rating 3x-10x)
+  // TIER 2 · ASYMMETRIC INFLECTION
   // =========================================================================
   {
     symbol: 'LUNR',
@@ -381,6 +533,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Dengan market cap masih ~$2B sementara potensi plafon kontrak NASA NSNS mencapai miliaran dolar, setiap eksekusi misi sukses membuka ruang re-rating lebar.',
     keyRisk: 'Risiko kegagalan teknis misi luar angkasa yang dapat memicu koreksi tajam dalam sehari.',
     suggestedAllocation: '8%–12% (Asymmetric)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Penetapan Task Order Lanjutan NASA NSNS & Kontrak Kendaraan Bulan (LTV)',
+      explanation:
+        'NASA akan mengumumkan pemenang akhir kontrak produksi Lunar Terrain Vehicle (LTV) bernilai miliaran dolar serta pencairan task order lanjutan jaringan satelit relay Bulan NSNS yang sudah dimenangkan LUNR.',
+      baseProbabilityPct: 65,
+      supportingFactors: [
+        'LUNR adalah salah satu finalis utama program NASA LTV dan pemegang kontrak induk NSNS $4.8B',
+        'Posisi kas membaik setelah konversi waran sehingga risiko likuiditas jangka pendek menurun',
+      ],
+      blockingRisk: 'Kalah tender akhir LTV dari konsorsium pesaing atau anomali teknis pada misi pendaratan berikutnya.',
+    },
   },
   {
     symbol: 'UUUU',
@@ -398,6 +563,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Kapitalisasi pasar masih ~$1.5B dengan kombinasi unik uranium + rare earth strategis di dalam negeri AS dan neraca sangat sehat.',
     keyRisk: 'Koreksi harga spot uranium atau penundaan ramp-up kapasitas tambang.',
     suggestedAllocation: '10%–15% (Supply Scarcity)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Kontrak Jangka Panjang Utilitas Nuklir AS & Pembiayaan Proyek Pasir Mineral Global',
+      explanation:
+        'Energy Fuels bernegosiasi menandatangani kontrak pasokan uranium jangka panjang baru pada harga premium bersama utilitas nuklir AS sekaligus menyelesaikan keputusan investasi (FID) pengembangan pasokan monazite/rare earth.',
+      baseProbabilityPct: 62,
+      supportingFactors: [
+        'Larangan hukum AS terhadap impor uranium Rusia menciptakan permintaan wajib domestik',
+        'Neraca bebas utang jangka panjang besar memberi daya tawar tinggi dalam kontrak',
+      ],
+      blockingRisk: 'Penurunan harga kontrak uranium global atau kendala perizinan proyek tambang luar negeri.',
+    },
   },
   {
     symbol: 'OKLO',
@@ -415,6 +593,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Kapitalisasi pasar ~$4B dengan model bisnis jual listrik langsung (PPA) yang dapat melesat bila persetujuan NRC berjalan sesuai jadwal.',
     keyRisk: 'Masih pra-pendapatan komersial; sensitif terhadap jadwal lisensi NRC dan suku bunga.',
     suggestedAllocation: '5%–10% (High Beta)',
+    pendingDealSeed: {
+      dealType: 'Persetujuan Regulasi / FDA / NRC',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Penerimaan & Tinjauan Lisensi Gabungan NRC + Konversi LOI Data Center ke PPA Mengikat',
+      explanation:
+        'Sebagian besar pipeline daya Oklo (Switch, Equinix, dll.) masih berupa perjanjian induk/LOI yang menunggu konversi menjadi Power Purchase Agreement (PPA) mengikat seiring kemajuan tinjauan lisensi reaktor Aurora di NRC.',
+      baseProbabilityPct: 50,
+      supportingFactors: [
+        'Dukungan kebijakan bipartisan AS (ADVANCE Act) mempercepat proses tinjauan reaktor canggih NRC',
+        'Koneksi erat ekosistem AI data center memperbesar peluang konversi pelanggan',
+      ],
+      blockingRisk: 'Proses tinjauan NRC historis sering memakan waktu lebih lama dari target atau terjadi penolakan teknis.',
+    },
   },
   {
     symbol: 'SMR',
@@ -432,6 +623,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Valuasi ~$1.1B menyisakan ruang lonjakan multi-lipat bila kontrak konstruksi komersial final diumumkan via SEC 8-K.',
     keyRisk: 'Risiko dilusi saham dan pembatalan/penundaan proyek oleh pelanggan utilitas.',
     suggestedAllocation: '5%–8% (Asymmetric)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Tanda Tangan Kontrak Konstruksi Komersial Pertama (Data Center AS / RoPower Rumania)',
+      explanation:
+        'NuScale bersama mitra komersial ENTRA1 sedang mengejar tanda tangan kontrak proyek SMR komersial mengikat pertama dengan pelanggan pusat data AS serta keputusan final investasi (FID) proyek RoPower di Rumania.',
+      baseProbabilityPct: 45,
+      supportingFactors: [
+        'Satu-satunya pengembang SMR dengan desain 50MW & 77MW yang sudah mengantongi persetujuan NRC AS',
+        'Kebutuhan daya data center AI membuka peluang pendanaan langsung dari raksasa teknologi',
+      ],
+      blockingRisk: 'Riwayat pembatalan proyek sebelumnya akibat pembengkakan biaya konstruksi dan potensi dilusi modal.',
+    },
   },
   {
     symbol: 'SOUN',
@@ -449,6 +653,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Small-cap AI murni (~$1.3B) dengan laju pertumbuhan pendapatan cepat dan potensi akuisisi atau kemitraan OEM besar.',
     keyRisk: 'Persaingan ketat dari model suara Big Tech dan tekanan profitabilitas jangka pendek.',
     suggestedAllocation: '5%–10% (Applied AI)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Ekspansi Kontrak Voice AI Global Restoran QSR & Integrasi Agentic AI Enterprise',
+      explanation:
+        'Pasca-akuisisi Amelia, SoundHound membidik perluasan kontrak ke jaringan restoran cepat saji global top-10, perbankan, serta integrasi suara kendaraan baru di AS/Eropa untuk mengejar titik impas EBITDA.',
+      baseProbabilityPct: 58,
+      supportingFactors: [
+        'Pertumbuhan pendapatan kuartalan cepat didukung lintas-jual pelanggan enterprise pasca-akuisisi',
+        'Banyak brand menolak menyerahkan data suara pelanggan langsung ke Big Tech pesaing',
+      ],
+      blockingRisk: 'Kompetisi model suara generatif berbiaya murah dan risiko dilusi saham untuk mendanai ekspansi.',
+    },
   },
   {
     symbol: 'DYN',
@@ -466,6 +683,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Platform FORCE memiliki potensi best-in-class dengan posisi kas kuat dan nilai transaksi M&A sejenis sering jauh di atas valuasi saat ini.',
     keyRisk: 'Hasil data keamanan klinis atau penundaan jalur persetujuan FDA.',
     suggestedAllocation: '5%–10% (Biotech Catalyst)',
+    pendingDealSeed: {
+      dealType: 'Rencana Akuisisi / M&A',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Pengajuan Persetujuan Dipercepat FDA (DM1/DMD) & Potensi Akuisisi oleh Big Pharma',
+      explanation:
+        'Dyne menargetkan jalur Accelerated Approval FDA untuk kandidat terapi otot langka DYNE-101/251. Jika data pivotal konsisten aman, perusahaan menjadi kandidat kuat lisensi bernilai miliaran dolar atau buyout Big Pharma.',
+      baseProbabilityPct: 54,
+      supportingFactors: [
+        'Data klinis awal menunjukkan peningkatan biomarker otot unggul dibanding terapi generasi lama',
+        'Minat M&A Big Pharma pada terapi RNA penyakit langka sangat aktif (sering premi >80%)',
+      ],
+      blockingRisk: 'Temuan efek samping pada dosis tinggi atau FDA mewajibkan studi konfirmasi lebih panjang.',
+    },
   },
   {
     symbol: 'STOK',
@@ -483,10 +713,23 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Small-cap (~$2.3B) dengan katalis klinis terdokumentasi dan dukungan mitra farmasi besar.',
     keyRisk: 'Risiko kegagalan endpoint statistik Fase 3.',
     suggestedAllocation: '5%–10% (Biotech Catalyst)',
+    pendingDealSeed: {
+      dealType: 'Persetujuan Regulasi / FDA / NRC',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Milestone Pembayaran Kemitraan Biogen & Hasil Klinis Fase 3 Zorevunersen',
+      explanation:
+        'Stoke menjalankan uji klinis Fase 3 global EMPEROR untuk Sindrom Dravet dengan dukungan penuh Biogen (hak komersialisasi luar AS). Hasil positif membuka pembayaran milestone besar dan opsi akuisisi penuh.',
+      baseProbabilityPct: 62,
+      supportingFactors: [
+        'Biogen telah menggelontorkan pembayaran di muka sebagai validasi ilmiah pihak ketiga',
+        'Data Fase 1/2 menunjukkan penurunan kejang drastis yang bertahan lama',
+      ],
+      blockingRisk: 'Risiko kegagalan uji klinis Fase 3 acak (placebo-controlled) atau efek samping neurologis.',
+    },
   },
 
   // =========================================================================
-  // TIER 3 · MICRO / SMALL-CAP BINER ($88M-$3.9B, Potensi Multi-Bagger Ekstrem)
+  // TIER 3 · MICRO / SMALL-CAP BINER
   // =========================================================================
   {
     symbol: 'RCAT',
@@ -504,6 +747,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Micro-cap (~$350M) yang memenangkan kontrak Program of Record Angkatan Darat AS — skala kontrak penuh berpotensi mengubah kelas valuasi secara drastis.',
     keyRisk: 'Risiko eksekusi skala manufaktur, dilusi modal, dan volatilitas micro-cap ekstrem.',
     suggestedAllocation: '3%–7% (High-Runway Micro)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Realisasi Pengiriman Pesanan US Army SRR & Kontrak Tambahan Sekutu NATO',
+      explanation:
+        'Setelah terpilih dalam program Short Range Reconnaissance (SRR) Angkatan Darat AS, Red Cat sedang meningkatkan produksi pabrik untuk merealisasikan pesanan berulang serta mengejar kontrak ekspor militer NATO.',
+      baseProbabilityPct: 64,
+      supportingFactors: [
+        'Sudah memenangkan seleksi Program of Record Angkatan Darat AS (bukan sekadar proposal awal)',
+        'Integrasi perangkat lunak navigasi otonom (kemitraan Palantir) memperkuat keunggulan produk',
+      ],
+      blockingRisk: 'Hambatan rantai pasok komponen pabrik, keterlambatan pengiriman, atau penerbitan saham baru.',
+    },
   },
   {
     symbol: 'EOSE',
@@ -521,6 +777,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Kapitalisasi pasar masih ~$470M dengan fasilitas pinjaman pemerintah AS (DOE) dan backlog proyek besar — jika produksi mencapai skala penuh, potensi re-rating sangat besar.',
     keyRisk: 'Risiko eksekusi manufaktur, struktur utang/konversi, dan burn rate operasional.',
     suggestedAllocation: '3%–7% (High-Runway Micro)',
+    pendingDealSeed: {
+      dealType: 'Ekspansi Kapasitas / Kemitraan',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Pencairan Lanjutan Pinjaman DOE ($303M) & Ekspansi Lini Otomatis ke Skala GWh',
+      explanation:
+        'Eos menargetkan pencapaian milestone manufaktur untuk mencairkan tahap lanjutan pinjaman Departemen Energi AS (DOE) dan mengonversi backlog proyek grid >$500M menjadi pendapatan bermargin positif.',
+      baseProbabilityPct: 55,
+      supportingFactors: [
+        'Pinjaman DOE dan investasi Cerberus sudah mengikat dengan target milestone produksi yang terukur',
+        'Kredit pajak produksi domestik AS (45X) membantu menekan biaya produksi per kWh secara signifikan',
+      ],
+      blockingRisk: 'Gagal memenuhi target output pabrik untuk pencairan DOE atau beban utang/dilusi tinggi.',
+    },
   },
   {
     symbol: 'BBAI',
@@ -538,6 +807,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Valuasi masih ~$770M; kemenangan kontrak besar pemerintah atau perbaikan margin dapat memicu re-rating tajam.',
     keyRisk: 'Pertumbuhan pendapatan historis fluktuatif dan risiko dilusi obligasi konversi.',
     suggestedAllocation: '3%–6% (Speculative AI)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Tender Lanjutan Kontrak AI Angkatan Darat AS & Ekspansi Biometrik Bandara Internasional',
+      explanation:
+        'BigBear.ai mengejar perluasan kontrak sistem orkestrasi data militer AS serta implementasi biometrik Pangiam di bandara utama guna membalikkan tren pendapatan menjadi akselerasi positif.',
+      baseProbabilityPct: 48,
+      supportingFactors: [
+        'Sudah memiliki izin keamanan (security clearance) dan kontrak induk aktif di instansi federal AS',
+        'Restrukturisasi utang konversi membantu menurunkan tekanan jatuh tempo jangka dekat',
+      ],
+      blockingRisk: 'Persaingan ketat dari kontraktor pertahanan besar dan risiko dilusi saham berlanjut.',
+    },
   },
   {
     symbol: 'QURE',
@@ -555,6 +837,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Small-cap ~$1.45B dengan potensi persetujuan dipercepat FDA untuk pasar terapi gen bernilai miliaran dolar.',
     keyRisk: 'Keputusan regulasi bersifat biner — penolakan/penundaan FDA dapat menurunkan harga tajam.',
     suggestedAllocation: '3%–7% (Binary Event)',
+    pendingDealSeed: {
+      dealType: 'Persetujuan Regulasi / FDA / NRC',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Pengajuan & Keputusan Jalur Accelerated Approval BLA FDA untuk AMT-130',
+      explanation:
+        'uniQure tengah memfinalisasi paket data pengajuan Biologics License Application (BLA) ke FDA menggunakan jalur persetujuan dipercepat berdasarkan perlambatan progresi penyakit Huntington yang signifikan.',
+      baseProbabilityPct: 52,
+      supportingFactors: [
+        'FDA sebelumnya telah menyetujui penggunaan endpoint klinis cUHDRS sebagai dasar pengajuan dipercepat',
+        'Kebutuhan medis darurat tanpa alternatif terapi obat lain pada penyakit Huntington',
+      ],
+      blockingRisk: 'Ukuran sampel uji klinis kecil — jika FDA meminta studi Fase 3 baru, harga dapat turun tajam.',
+    },
   },
   {
     symbol: 'PMVP',
@@ -572,6 +867,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Micro-cap di bawah $150M dengan cadangan kas kuat relatif terhadap kapitalisasi pasar — asimetri sangat tinggi menjelang milestone NDA.',
     keyRisk: 'Likuiditas micro-cap tipis dan risiko biner hasil tinjauan klinis/FDA.',
     suggestedAllocation: '2%–5% (Micro Binary)',
+    pendingDealSeed: {
+      dealType: 'Persetujuan Regulasi / FDA / NRC',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Data Pivotal Fase 2 PYNNACLE & Pengajuan NDA Onkologi Presisi (atau Kemitraan Farmasi)',
+      explanation:
+        'PMV Pharma menyiapkan pembacaan data pivotal untuk pengajuan NDA rezatapopt pada tumor solid bermutasi p53 Y220C serta membuka peluang kemitraan/lisensi global untuk komersialisasi.',
+      baseProbabilityPct: 42,
+      supportingFactors: [
+        'Memperoleh status FDA Fast Track dan posisi kas sangat tebal dibanding kapitalisasi pasar micro-cap',
+        'Pendekatan mutasi genetik p53 yang langka menarik minat onkologi Big Pharma bila respons tumor tinggi',
+      ],
+      blockingRisk: 'Durasi respons klinis (DoR) di bawah ekspektasi pasar atau keterlambatan pengajuan NDA.',
+    },
   },
   {
     symbol: 'QBTS',
@@ -589,6 +897,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Momentum komersialisasi lebih awal dibanding beberapa pesaing dengan neraca kas yang diperkuat untuk ekspansi.',
     keyRisk: 'Valuasi Price-to-Sales sangat tinggi dan sensitivitas tajam terhadap perubahan sentimen pasar.',
     suggestedAllocation: '3%–6% (Quantum Beta)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Penjualan Unit Sistem On-Premise Advantage2 ke Pusat Riset Pemerintah & Korporasi',
+      explanation:
+        'Setelah penjualan sistem on-premise perdana di Eropa, D-Wave membidik kontrak pembelian unit Advantage2 tambahan dengan lembaga riset nasional AS/Eropa dan pelanggan optimasi AI enterprise.',
+      baseProbabilityPct: 50,
+      supportingFactors: [
+        'Sudah membuktikan penjualan sistem fisik bernilai puluhan juta dolar ke lembaga superkomputer',
+        'Posisi kas meningkat drastis sehingga aman membiayai siklus penjualan panjang',
+      ],
+      blockingRisk: 'Siklus pembelian institusi pemerintah sangat lambat dan valuasi saham sangat sensitif terhadap koreksi pasar.',
+    },
   },
   {
     symbol: 'RGTI',
@@ -606,6 +927,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Beta sangat tinggi pada tema komputasi kuantum dengan cadangan kas untuk membiayai roadmap R&D.',
     keyRisk: 'Pendapatan komersial masih sangat kecil relatif terhadap kapitalisasi pasar.',
     suggestedAllocation: '3%–6% (Quantum Beta)',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Seleksi Tahap Lanjutan Program Kuantum DARPA & Kemitraan Manufaktur Chiplet',
+      explanation:
+        'Rigetti bersaing memperoleh alokasi pendanaan fase lanjutan program Quantum Benchmarking DARPA dan kontrak laboratorium nasional AS seiring rilis sistem multi-chiplet berakurasi lebih tinggi.',
+      baseProbabilityPct: 44,
+      supportingFactors: [
+        'Memiliki pabrik chip kuantum sendiri di AS dan kemitraan strategis manufaktur bersama Quanta',
+        'Cadangan kas kuat memberi ruang R&D beberapa tahun',
+      ],
+      blockingRisk: 'Pendapatan riil masih sangat kecil sementara persaingan dengan IBM/Google sangat ketat.',
+    },
   },
   {
     symbol: 'IONQ',
@@ -623,6 +957,19 @@ export const CURATED_UNIVERSE: StockMetadata[] = [
       'Skala neraca kas terbesar di antara pure-play kuantum untuk mengonsolidasikan pasar melalui akuisisi dan kontrak pertahanan.',
     keyRisk: 'Valuasi premium dan horizon komersialisasi massal kuantum yang masih panjang.',
     suggestedAllocation: '5%–8% (Quantum Leader)',
+    pendingDealSeed: {
+      dealType: 'Rencana Akuisisi / M&A',
+      status: 'Tahap Final / Proses Resmi',
+      headline: 'Integrasi Akuisisi Jaringan Kuantum & Kontrak Baru Angkatan Udara/Pertahanan AS',
+      explanation:
+        'IonQ aktif mengakuisisi perusahaan jaringan & keamanan kuantum (seperti ID Quantique/Lightsynq) untuk membangun ekosistem full-stack sekaligus mengejar perluasan kontrak US Air Force Research Lab.',
+      baseProbabilityPct: 66,
+      supportingFactors: [
+        'Pertumbuhan pendapatan >100% YoY dan neraca kas terbesar di kelas pure-play quantum',
+        'Rekam jejak kuat menutup akuisisi strategis dan memenangkan kontrak pertahanan AS',
+      ],
+      blockingRisk: 'Integrasi pasca-akuisisi yang kompleks serta valuasi P/S premium jika pertumbuhan melambat.',
+    },
   },
 ];
 
@@ -637,6 +984,8 @@ interface CacheEntry<T> {
 
 const stockCache = new Map<string, CacheEntry<ScreenedStock>>();
 const STOCK_CACHE_TTL_MS = 60_000;
+
+let spyCache: CacheEntry<{ return6mPct: number | null; return1yPct: number | null }> | null = null;
 let lastCronSnapshot: CronRunResult | null = null;
 
 export function getLastCronSnapshot(): CronRunResult | null {
@@ -801,6 +1150,107 @@ function computeReturnPct(values: number[], lookbackBars: number): number | null
   return round2(((latest - base) / base) * 100);
 }
 
+function classifyMarketStage(params: {
+  price: number;
+  sma20: number | null;
+  sma50: number | null;
+  sma200: number | null;
+  fiftyTwoWeekLow: number;
+  drawdownFromHighPct: number;
+  rsi14: number | null;
+  rsVsSpy6mPct: number | null;
+}): StageStatus {
+  const { price, sma20, sma50, sma200, fiftyTwoWeekLow, drawdownFromHighPct, rsi14, rsVsSpy6mPct } =
+    params;
+
+  const aboveSma50 = sma50 !== null && price > sma50;
+  const aboveSma200 = sma200 !== null && price > sma200;
+  const sma50Above200 = sma50 !== null && sma200 !== null && sma50 >= sma200 * 0.98;
+  const aboveLow25 = fiftyTwoWeekLow > 0 && price >= fiftyTwoWeekLow * 1.25;
+
+  if (rsi14 !== null && rsi14 >= 74) {
+    return 'Stage 3 · Distribusi / Extended';
+  }
+  // Minervini Stage 2 Uptrend Template
+  if (
+    aboveSma50 &&
+    aboveSma200 &&
+    sma50Above200 &&
+    aboveLow25 &&
+    drawdownFromHighPct >= -35 &&
+    (rsVsSpy6mPct === null || rsVsSpy6mPct >= -5)
+  ) {
+    return 'Stage 2 · Uptrend Institusional';
+  }
+  if (!aboveSma50 && !aboveSma200 && (rsVsSpy6mPct ?? 0) < -15 && drawdownFromHighPct <= -35) {
+    return 'Stage 4 · Downtrend';
+  }
+  if (sma20 !== null && price < sma20 && aboveSma200 && drawdownFromHighPct > -15) {
+    return 'Stage 3 · Distribusi / Extended';
+  }
+  return 'Stage 1 · Base Akumulasi';
+}
+
+function computePendingDealAssessment(
+  seed: PendingDealSeed,
+  verified: VerifiedFundamentals
+): PendingDealAssessment {
+  let prob = seed.baseProbabilityPct;
+  const basisParts: string[] = [`Dasar tahap proyek ${seed.baseProbabilityPct}%`];
+  let status: PendingDealStatus = seed.status;
+
+  const highImpactSec = verified.secFilings.find((f) => f.isHighImpact);
+  if (verified.hasFreshMajorFiling && highImpactSec) {
+    prob += 12;
+    status = 'Terealisasi / Ditandatangani (SEC 8-K)';
+    basisParts.push(`+12% verifikasi ${highImpactSec.form} (${highImpactSec.filingDate})`);
+  } else if (verified.hasAcquisitionOrContract) {
+    prob += 6;
+    basisParts.push('+6% dokumen SEC 8-K kontrak/akuisisi <45H');
+  }
+
+  if (verified.financialHealthGrade === 'Sehat (Net Cash)') {
+    prob += 5;
+    basisParts.push('+5% neraca Net Cash siap eksekusi');
+  } else if (verified.financialHealthGrade === 'Waspada Utang') {
+    prob -= 7;
+    basisParts.push('-7% tekanan utang neraca');
+  }
+
+  if (verified.dilutionStatus === 'Dilusi Tinggi (Waspada)') {
+    prob -= 6;
+    basisParts.push('-6% risiko dilusi saham tinggi');
+  } else if (verified.dilutionStatus === 'Anti-Dilusi / Buyback') {
+    prob += 3;
+    basisParts.push('+3% disiplin anti-dilusi');
+  }
+
+  if (verified.insiderSignal === 'Net Insider Buy (P)') {
+    prob += 5;
+    basisParts.push('+5% insider beli pasar terbuka (Form 4 P)');
+  }
+
+  const probabilityPct = Math.max(20, Math.min(90, Math.round(prob)));
+  const probabilityLabel =
+    probabilityPct >= 70
+      ? 'Tinggi (≥70%)'
+      : probabilityPct >= 50
+      ? 'Menengah (50%–69%)'
+      : 'Spekulatif (<50%)';
+
+  return {
+    dealType: seed.dealType,
+    status,
+    headline: seed.headline,
+    explanation: seed.explanation,
+    probabilityPct,
+    probabilityLabel,
+    probabilityBasis: basisParts.join(' · '),
+    supportingFactors: seed.supportingFactors,
+    blockingRisk: seed.blockingRisk,
+  };
+}
+
 function buildTradePlan(params: {
   price: number;
   atr14: number | null;
@@ -838,7 +1288,6 @@ function buildTradePlan(params: {
   const stopLoss = round2(Math.max(minStop, Math.min(maxStop, rawStop)));
   const stopLossPct = round2(((stopLoss - price) / price) * 100);
 
-  // Anchor TP1 & TP2 to 52W High + Wall Street verified consensus target + ATR expansion
   const atrTarget1 = price + safeAtr * 3.0;
   const atrTarget2 = price + safeAtr * 6.0;
   const wallStMid = analystTargetAvg && analystTargetAvg > price * 1.1 ? analystTargetAvg : null;
@@ -891,11 +1340,13 @@ function evaluateFivePillars(params: {
   drawdownFromHighPct: number;
   volumeRatio: number;
   volumeFlowBias: VolumeFlowBias;
+  rsVsSpy6mPct: number | null;
+  stageStatus: StageStatus;
   riskRewardRatio: number;
   verified: VerifiedFundamentals;
+  pendingDeal: PendingDealAssessment;
   tier: ConvictionTier;
   riskLevel: RiskLevel;
-  supplyBottleneck: string;
 }): {
   signal: SignalLabel;
   managerAction: ManagerAction;
@@ -912,8 +1363,11 @@ function evaluateFivePillars(params: {
     drawdownFromHighPct,
     volumeRatio,
     volumeFlowBias,
+    rsVsSpy6mPct,
+    stageStatus,
     riskRewardRatio,
     verified,
+    pendingDeal,
     tier,
     riskLevel,
   } = params;
@@ -921,40 +1375,45 @@ function evaluateFivePillars(params: {
   const reasons: string[] = [];
 
   // ------------------------------------------------------------------
-  // PILAR 1: Fundamental & Kesehatan Neraca (0-20) — LIVE NASDAQ DATA
+  // PILAR 1: Fundamental, Akselerasi Kuartalan & Anti-Dilusi (0-20)
   // ------------------------------------------------------------------
-  let fundamental = 8;
+  let fundamental = 6;
   if (verified.financialHealthGrade === 'Sehat (Net Cash)') {
-    fundamental += 6;
-    reasons.push('Neraca Sehat (Net Cash > Utang) — napas kas panjang');
+    fundamental += 5;
+    reasons.push('Neraca Net Cash > Utang');
   } else if (verified.financialHealthGrade === 'Kuat') {
-    fundamental += 4;
-    reasons.push('Rasio kas terhadap utang cukup kuat');
+    fundamental += 3;
   } else if (verified.financialHealthGrade === 'Waspada Utang') {
     fundamental -= 4;
-    reasons.push('Beban utang relatif tinggi terhadap kas');
-  } else if (verified.financialHealthGrade === 'Pra-Pendapatan') {
-    fundamental += verified.cashAndStInvUsd && verified.cashAndStInvUsd > 150_000_000 ? 2 : -1;
+    reasons.push('Waspada beban utang tinggi');
   }
 
-  if (verified.revenueGrowthYoY !== null) {
-    if (verified.revenueGrowthYoY >= 50) {
-      fundamental += 5;
-      reasons.push(`Pertumbuhan pendapatan eksplosif +${verified.revenueGrowthYoY.toFixed(0)}% YoY`);
-    } else if (verified.revenueGrowthYoY >= 20) {
-      fundamental += 4;
-      reasons.push(`Pendapatan tumbuh kuat +${verified.revenueGrowthYoY.toFixed(0)}% YoY`);
-    } else if (verified.revenueGrowthYoY > 0) {
-      fundamental += 2;
-    } else if (verified.revenueGrowthYoY <= -15) {
-      fundamental -= 3;
-    }
+  // Filter 1: Quarterly Acceleration & Operating Leverage
+  if (verified.quarterlyTrendLabel === 'Akselerasi Kuat') {
+    fundamental += 5;
+    reasons.push(
+      `Akselerasi kuartalan kuat (${verified.quarterlyRev3QChangePct !== null ? `+${verified.quarterlyRev3QChangePct.toFixed(0)}% 3Q` : 'margin melebar'})`
+    );
+  } else if (verified.quarterlyTrendLabel === 'Infleksi Positif') {
+    fundamental += 3;
+    reasons.push('Infleksi pendapatan/margin kuartalan positif');
+  } else if (verified.quarterlyTrendLabel === 'Melambat') {
+    fundamental -= 2;
+  } else if (verified.revenueGrowthYoY !== null && verified.revenueGrowthYoY >= 25) {
+    fundamental += 3;
   }
 
-  if (verified.grossMarginPct !== null) {
-    if (verified.grossMarginPct >= 45) fundamental += 2;
-    else if (verified.grossMarginPct >= 25) fundamental += 1;
-    else if (verified.grossMarginPct < 0) fundamental -= 2;
+  // Filter 2: Anti-Dilution Discipline
+  if (verified.dilutionStatus === 'Anti-Dilusi / Buyback') {
+    fundamental += 4;
+    reasons.push('Anti-Dilusi / Buyback (jumlah saham terjaga)');
+  } else if (verified.dilutionStatus === 'Dilusi Rendah') {
+    fundamental += 2;
+  } else if (verified.dilutionStatus === 'Dilusi Tinggi (Waspada)') {
+    fundamental -= 4;
+    reasons.push(
+      `Waspada dilusi saham tinggi (${verified.dilutionPctOfCap !== null ? `${verified.dilutionPctOfCap.toFixed(1)}% Cap` : 'penerbitan besar'})`
+    );
   }
   fundamental = Math.max(0, Math.min(20, Math.round(fundamental)));
 
@@ -966,29 +1425,20 @@ function evaluateFivePillars(params: {
   if (mcap !== null) {
     if (mcap >= 150_000_000 && mcap <= 4_000_000_000) {
       runway += 6;
-      reasons.push(`Market Cap ${verified.marketCapBucket} — ruang ekspansi multi-bagger lebar`);
     } else if (mcap > 4_000_000_000 && mcap <= 15_000_000_000) {
       runway += 4;
-      reasons.push(`Mid-Cap ${verified.marketCapBucket} — ruang pertumbuhan kuat`);
     } else if (mcap < 150_000_000) {
       runway += 4;
-    } else if (mcap > 15_000_000_000 && mcap <= 80_000_000_000) {
-      runway += 1;
     } else if (mcap > 100_000_000_000) {
       runway -= 5;
-      reasons.push('Mega-Cap (>$100B) — ruang lonjakan ribuan persen terbatas secara matematis');
+      reasons.push('Mega-Cap (>$100B) — ruang ekspansi ribuan persen terbatas');
     }
   }
 
   if (verified.priceToSales !== null) {
-    if (verified.priceToSales <= 6) {
-      runway += 3;
-      reasons.push(`Valuasi menarik (P/S ${verified.priceToSales.toFixed(1)}x)`);
-    } else if (verified.priceToSales <= 14) {
-      runway += 1;
-    } else if (verified.priceToSales >= 40) {
-      runway -= 2;
-    }
+    if (verified.priceToSales <= 6) runway += 3;
+    else if (verified.priceToSales <= 14) runway += 1;
+    else if (verified.priceToSales >= 40) runway -= 2;
   }
 
   const analystUpside =
@@ -996,76 +1446,68 @@ function evaluateFivePillars(params: {
       ? ((verified.analystTargetAvg - price) / price) * 100
       : null;
   if (analystUpside !== null) {
-    if (analystUpside >= 40) {
-      runway += 3;
-      reasons.push(`Target analis Wall Street $${verified.analystTargetAvg?.toFixed(2)} (+${analystUpside.toFixed(0)}%)`);
-    } else if (analystUpside >= 15) {
-      runway += 2;
-    } else if (analystUpside < -10) {
-      runway -= 2;
-    }
-  }
-  const totalAnalysts =
-    verified.analystBuyCount + verified.analystHoldCount + verified.analystSellCount;
-  if (totalAnalysts >= 3 && verified.analystBuyCount / totalAnalysts >= 0.65) {
-    runway += 1;
+    if (analystUpside >= 40) runway += 3;
+    else if (analystUpside >= 15) runway += 2;
+    else if (analystUpside < -10) runway -= 2;
   }
   runway = Math.max(0, Math.min(20, Math.round(runway)));
 
   // ------------------------------------------------------------------
-  // PILAR 3: Radar SEC EDGAR (Akuisisi/Kontrak/13D) & Katalis (0-20)
+  // PILAR 3: Radar SEC EDGAR, Form 4 Buy/Sell & Probabilitas Deal (0-20)
   // ------------------------------------------------------------------
-  let secCatalyst = tier === 'Tier 1 · Supply Bottleneck' ? 12 : tier === 'Tier 2 · Asymmetric Inflection' ? 11 : 9;
+  let secCatalyst = Math.round(pendingDeal.probabilityPct / 8); // 20..90% -> 3..11 pts
   if (verified.hasFreshMajorFiling) {
-    secCatalyst += 7;
+    secCatalyst += 6;
     const topEvent = verified.secFilings[0];
     reasons.push(
-      `SEC EDGAR BARU (${topEvent?.filingDate ?? 'terbaru'}): ${topEvent?.category ?? 'Kontrak/Akuisisi Material'}`
+      `SEC ${topEvent?.form ?? '8-K'} BARU (${topEvent?.filingDate ?? ''}): ${topEvent?.category ?? 'Kontrak/M&A'}`
     );
   } else if (verified.hasAcquisitionOrContract) {
-    secCatalyst += 4;
-    reasons.push('Terverifikasi SEC 8-K Kontrak/Akuisisi dalam 45 hari terakhir');
+    secCatalyst += 3;
   }
-  if (verified.insiderFilings30d >= 3) {
-    secCatalyst += 2;
-    reasons.push(`${verified.insiderFilings30d} pelaporan SEC Form 4 insider dalam 30 hari`);
+
+  // Filter 4: Real SEC Form 4 Buy (P) vs Sell (S)
+  if (verified.insiderSignal === 'Net Insider Buy (P)') {
+    secCatalyst += 5;
+    reasons.push(`SEC Form 4: Insider Beli Pasar Terbuka (${verified.insiderBuyCount60d}x Code P)`);
+  } else if (verified.insiderSignal === 'Net Insider Sell (S)' && verified.insiderSellCount60d >= 2) {
+    secCatalyst -= 2;
   }
+
   if (verified.secFilings.some((f) => f.category === 'Institusional >5%')) {
     secCatalyst += 2;
-    reasons.push('Pelaporan SEC 13D/13G kepemilikan institusional >5%');
   }
   secCatalyst = Math.max(0, Math.min(20, Math.round(secCatalyst)));
 
   // ------------------------------------------------------------------
-  // PILAR 4: Teknikal, Diskon 52M & R:R ATR (0-20)
+  // PILAR 4: Filter 3 (RS vs SPY + Stage 2) & Trade Plan R:R (0-20)
   // ------------------------------------------------------------------
-  let technical = 8;
-  const aboveSma20 = sma20 !== null && price > sma20;
-  const aboveSma50 = sma50 !== null && price > sma50;
-  const aboveSma200 = sma200 !== null && price > sma200;
+  let technical = 7;
+  if (stageStatus === 'Stage 2 · Uptrend Institusional') {
+    technical += 6;
+    reasons.push('Stage 2 Uptrend Institusional (di atas SMA50 & SMA200)');
+  } else if (stageStatus === 'Stage 1 · Base Akumulasi') {
+    technical += 3;
+  } else if (stageStatus === 'Stage 4 · Downtrend') {
+    technical -= 4;
+  } else if (stageStatus === 'Stage 3 · Distribusi / Extended') {
+    technical -= 3;
+  }
 
-  if (aboveSma50 && aboveSma200) technical += 4;
-  else if (aboveSma50 || aboveSma200) technical += 2;
-  else technical -= 2;
-
-  if (aboveSma20 && macdHistogram !== null && macdHistogram > 0) technical += 2;
-  else if (macdHistogram !== null && macdHistogram < 0 && !aboveSma50) technical -= 2;
-
-  if (rsi14 !== null) {
-    if (rsi14 <= 36) {
+  if (rsVsSpy6mPct !== null) {
+    if (rsVsSpy6mPct >= 20) {
       technical += 4;
-      reasons.push(`RSI-14 oversold (${rsi14.toFixed(1)}) — zona diskon entry`);
-    } else if (rsi14 >= 40 && rsi14 <= 64) {
-      technical += 3;
-    } else if (rsi14 >= 75) {
-      technical -= 4;
-      reasons.push(`RSI-14 jenuh beli (${rsi14.toFixed(1)}) — rawan pullback`);
+      reasons.push(`Ungguli S&P 500 (RS 6B +${rsVsSpy6mPct.toFixed(0)}% vs SPY)`);
+    } else if (rsVsSpy6mPct >= 0) {
+      technical += 2;
+    } else if (rsVsSpy6mPct <= -25) {
+      technical -= 2;
     }
   }
 
-  if (drawdownFromHighPct <= -20 && drawdownFromHighPct >= -60) {
-    technical += 2;
-  }
+  if (rsi14 !== null && rsi14 <= 36) technical += 3;
+  else if (rsi14 !== null && rsi14 >= 75) technical -= 3;
+
   if (riskRewardRatio >= 2.5) technical += 2;
   else if (riskRewardRatio < 1.3) technical -= 2;
   technical = Math.max(0, Math.min(20, Math.round(technical)));
@@ -1076,29 +1518,27 @@ function evaluateFivePillars(params: {
   let flow = tier === 'Tier 1 · Supply Bottleneck' ? 12 : 10;
   if (volumeFlowBias === 'Akumulasi') {
     flow += 5;
-    reasons.push('Arus volume 20H menunjukkan akumulasi pembeli');
+    reasons.push('Arus volume 20H dominan akumulasi');
   } else if (volumeFlowBias === 'Distribusi') {
     flow -= 4;
-    reasons.push('Arus volume 20H didominasi tekanan jual/distribusi');
   }
-
+  const aboveSma20 = sma20 !== null && price > sma20;
   if (volumeRatio >= 1.6 && (aboveSma20 || volumeFlowBias === 'Akumulasi')) {
     flow += 3;
-    reasons.push(`Lonjakan volume ${volumeRatio.toFixed(2)}x rata-rata 30H`);
-  } else if (volumeRatio >= 1.8 && volumeFlowBias === 'Distribusi') {
-    flow -= 2;
   }
   flow = Math.max(0, Math.min(20, Math.round(flow)));
 
   const total = fundamental + runway + secCatalyst + technical + flow;
 
-  // Determine Signal Label
+  const aboveSma50 = sma50 !== null && price > sma50;
+  const aboveSma200 = sma200 !== null && price > sma200;
+
   let signal: SignalLabel = 'Neutral';
   if (rsi14 !== null && rsi14 >= 74) {
     signal = 'Overbought';
   } else if (rsi14 !== null && rsi14 <= 35 && drawdownFromHighPct <= -18) {
     signal = 'Oversold Rebound';
-  } else if (aboveSma50 && aboveSma200 && volumeRatio >= 1.25 && (rsi14 ?? 55) >= 50) {
+  } else if (aboveSma50 && aboveSma200 && (volumeRatio >= 1.2 || (rsVsSpy6mPct ?? 0) >= 15)) {
     signal = 'Breakout';
   } else if (
     (drawdownFromHighPct <= -15 && (rsi14 ?? 50) <= 56) ||
@@ -1109,28 +1549,28 @@ function evaluateFivePillars(params: {
     signal = 'High Risk';
   }
 
-  // Determine Institutional Manager Action
   let managerAction: ManagerAction = 'WATCHLIST';
   if (rsi14 !== null && rsi14 >= 76) {
     managerAction = 'TAKE PROFIT / WAIT';
   } else if (
-    total >= 74 &&
+    total >= 72 &&
     riskRewardRatio >= 2.0 &&
     volumeFlowBias !== 'Distribusi' &&
-    verified.financialHealthGrade !== 'Waspada Utang'
+    verified.financialHealthGrade !== 'Waspada Utang' &&
+    verified.dilutionStatus !== 'Dilusi Tinggi (Waspada)'
   ) {
     managerAction = 'STRONG BUY SETUP';
-  } else if (total >= 62 && riskRewardRatio >= 1.5 && (rsi14 ?? 50) < 70) {
+  } else if (total >= 60 && riskRewardRatio >= 1.5 && (rsi14 ?? 50) < 70) {
     managerAction = 'ACCUMULATE';
   } else if (
-    (riskLevel === 'Ekstrem' && total < 52) ||
-    (verified.financialHealthGrade === 'Waspada Utang' && volumeFlowBias === 'Distribusi')
+    (riskLevel === 'Ekstrem' && total < 50) ||
+    (verified.dilutionStatus === 'Dilusi Tinggi (Waspada)' && stageStatus === 'Stage 4 · Downtrend')
   ) {
     managerAction = 'AVOID / HIGH RISK';
   }
 
   if (reasons.length === 0) {
-    reasons.push('Konsolidasi teknikal — pantau rilis SEC 8-K atau breakout volume');
+    reasons.push('Konsolidasi — pantau infleksi kuartalan atau rilis SEC 8-K');
   }
 
   return {
@@ -1172,6 +1612,39 @@ interface RawYahooChartResponse {
   };
 }
 
+async function fetchSpyBenchmark(): Promise<{
+  return6mPct: number | null;
+  return1yPct: number | null;
+}> {
+  if (spyCache && spyCache.expiresAt > Date.now()) {
+    return spyCache.data;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(
+      'https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1y&interval=1d&includePrePost=false',
+      { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: controller.signal }
+    );
+    if (!res.ok) return { return6mPct: null, return1yPct: null };
+    const json = (await res.json()) as RawYahooChartResponse;
+    const rawCloses = json.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? [];
+    const closes = rawCloses.filter((c): c is number => typeof c === 'number' && Number.isFinite(c) && c > 0);
+    if (closes.length < 30) return { return6mPct: null, return1yPct: null };
+    const data = {
+      return6mPct: computeReturnPct(closes, 126),
+      return1yPct:
+        closes[0] > 0 ? round2(((closes[closes.length - 1] - closes[0]) / closes[0]) * 100) : null,
+    };
+    spyCache = { expiresAt: Date.now() + STOCK_CACHE_TTL_MS, data };
+    return data;
+  } catch {
+    return { return6mPct: null, return1yPct: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function defaultMetadata(symbol: string): StockMetadata {
   return {
     symbol,
@@ -1179,14 +1652,26 @@ function defaultMetadata(symbol: string): StockMetadata {
     sector: 'Custom',
     tier: 'Custom',
     riskLevel: 'Tinggi',
-    horizonLabel: '6–12 Bulan',
+    horizonLabel: '6–18 Bulan',
     catalystDate: 'Kustom',
-    catalystTitle: 'Pantauan Saham Kustom (Diverifikasi Live SEC & Nasdaq)',
-    supplyBottleneck: 'Emiten kustom — verifikasi neraca, market cap, dan dokumen SEC EDGAR secara langsung.',
-    macroTailwind: 'Diverifikasi langsung dari data pasar live, laporan keuangan Nasdaq, dan SEC EDGAR.',
-    thesis: 'Saham kustom yang dianalisis otomatis menggunakan Skor 5-Pilar dan radar filing SEC EDGAR.',
+    catalystTitle: 'Pantauan Saham Kustom (Terverifikasi SEC & Nasdaq)',
+    supplyBottleneck: 'Emiten kustom — cek laporan kuartalan, anti-dilusi, dan dokumen SEC EDGAR.',
+    macroTailwind: 'Diverifikasi langsung dari data pasar live, laporan keuangan kuartalan, dan SEC EDGAR.',
+    thesis: 'Saham kustom dianalisis otomatis menggunakan 4 filter DNA multibagger historis dan Skor 5-Pilar.',
     keyRisk: 'Periksa langsung laporan keuangan, risiko dilusi, dan volatilitas sebelum eksekusi.',
     suggestedAllocation: 'Sesuai profil risiko',
+    pendingDealSeed: {
+      dealType: 'Rencana Kontrak / Proyek',
+      status: 'Tahap Rencana / Negosiasi',
+      headline: 'Pantauan Rilis SEC Form 8-K (Kontrak / Akuisisi) Emiten Kustom',
+      explanation:
+        'Emiten kustom dipantau secara otomatis terhadap filing resmi SEC Form 8-K Item 1.01 (Kontrak Material) dan Item 2.01 (Akuisisi/M&A) serta transaksi insider Form 4.',
+      baseProbabilityPct: 45,
+      supportingFactors: [
+        'Diverifikasi otomatis terhadap laporan keuangan Nasdaq dan SEC EDGAR',
+      ],
+      blockingRisk: 'Lakukan verifikasi berita resmi perusahaan untuk rencana akuisisi yang belum masuk SEC 8-K.',
+    },
   };
 }
 
@@ -1202,8 +1687,19 @@ function emptyVerified(): VerifiedFundamentals {
     totalDebtUsd: null,
     netCashUsd: null,
     cashToDebtRatio: null,
+    operatingCashFlowUsd: null,
     priceToSales: null,
     financialHealthGrade: 'Belum Tersedia',
+    latestQuarterDate: null,
+    quarterlyRevLatestUsd: null,
+    quarterlyRevQoQPct: null,
+    quarterlyRev3QChangePct: null,
+    quarterlyRevAccelerating: false,
+    operatingLeverageInflection: false,
+    quarterlyTrendLabel: 'Belum Tersedia',
+    netStockIssuanceUsd: null,
+    dilutionPctOfCap: null,
+    dilutionStatus: 'Belum Tersedia',
     analystTargetAvg: null,
     analystTargetHigh: null,
     analystTargetLow: null,
@@ -1213,32 +1709,227 @@ function emptyVerified(): VerifiedFundamentals {
     secCik: null,
     secFilings: [],
     insiderFilings30d: 0,
+    insiderBuyCount60d: 0,
+    insiderSellCount60d: 0,
+    insiderBuyValueUsd: 0,
+    insiderSellValueUsd: 0,
+    insiderSignal: 'Tidak Ada Form 4',
     hasFreshMajorFiling: false,
     hasAcquisitionOrContract: false,
     verifiedSources: [],
   };
 }
 
+function assembleStock(params: {
+  symbol: string;
+  metaName: string;
+  exchange: string;
+  currency: string;
+  price: number;
+  prevClose: number;
+  dayHigh: number | null;
+  dayLow: number | null;
+  latestVolume: number;
+  meta52High?: number;
+  meta52Low?: number;
+  bars: Array<{ date: string; close: number; high: number; low: number; volume: number }>;
+  verified: VerifiedFundamentals;
+  spy: { return6mPct: number | null; return1yPct: number | null };
+  dataSource: 'yahoo' | 'stooq';
+}): ScreenedStock {
+  const {
+    symbol,
+    metaName,
+    exchange,
+    currency,
+    price,
+    prevClose,
+    dayHigh,
+    dayLow,
+    latestVolume,
+    meta52High,
+    meta52Low,
+    bars,
+    verified,
+    spy,
+    dataSource,
+  } = params;
+
+  const closes = bars.map((b) => b.close);
+  const change = round2(price - prevClose);
+  const changePercent = prevClose > 0 ? round2((change / prevClose) * 100) : 0;
+
+  const fiftyTwoWeekHigh = round2(Math.max(meta52High ?? 0, ...bars.map((b) => b.high), price));
+  const fiftyTwoWeekLow = round2(
+    Math.min(meta52Low && meta52Low > 0 ? meta52Low : Infinity, ...bars.map((b) => b.low), price)
+  );
+  const drawdownFromHighPct =
+    fiftyTwoWeekHigh > 0 ? round2(((price - fiftyTwoWeekHigh) / fiftyTwoWeekHigh) * 100) : 0;
+  const distanceFromLowPct =
+    fiftyTwoWeekLow > 0 ? round2(((price - fiftyTwoWeekLow) / fiftyTwoWeekLow) * 100) : 0;
+  const rangeSpan = fiftyTwoWeekHigh - fiftyTwoWeekLow;
+  const rangePositionPct =
+    rangeSpan > 0 ? round2(((price - fiftyTwoWeekLow) / rangeSpan) * 100) : 50;
+
+  const recentVols = bars.slice(-30).map((b) => b.volume).filter((v) => v > 0);
+  const avgVolume30d =
+    recentVols.length > 0
+      ? Math.round(recentVols.reduce((acc, v) => acc + v, 0) / recentVols.length)
+      : 0;
+  const volumeRatio = avgVolume30d > 0 ? round2(latestVolume / avgVolume30d) : 1;
+
+  const volumeFlow = computeVolumeFlow(bars);
+  const sma20 = computeSMA(closes, 20);
+  const sma50 = computeSMA(closes, 50);
+  const sma200 = computeSMA(closes, 200);
+  const rsi14 = computeRSI(closes, 14);
+  const macd = computeMACD(closes);
+  const atr14 = computeATR(bars, 14);
+  const atrPct = atr14 !== null && price > 0 ? round2((atr14 / price) * 100) : null;
+  const annualizedVolPct = computeAnnualizedVolatility(closes);
+  const return3mPct = computeReturnPct(closes, 63);
+  const return6mPct = computeReturnPct(closes, 126);
+  const return1yPct =
+    closes.length > 10 && closes[0] > 0
+      ? round2(((price - closes[0]) / closes[0]) * 100)
+      : null;
+
+  const rsVsSpy6mPct =
+    return6mPct !== null && spy.return6mPct !== null ? round2(return6mPct - spy.return6mPct) : null;
+  const rsVsSpy1yPct =
+    return1yPct !== null && spy.return1yPct !== null ? round2(return1yPct - spy.return1yPct) : null;
+
+  const stageStatus = classifyMarketStage({
+    price,
+    sma20,
+    sma50,
+    sma200,
+    fiftyTwoWeekLow,
+    drawdownFromHighPct,
+    rsi14,
+    rsVsSpy6mPct,
+  });
+
+  const impliedUpsidePct =
+    price > 0 && fiftyTwoWeekHigh > price ? round2(((fiftyTwoWeekHigh - price) / price) * 100) : 0;
+  const analystUpsidePct =
+    verified.analystTargetAvg && price > 0
+      ? round2(((verified.analystTargetAvg - price) / price) * 100)
+      : null;
+
+  const info = METADATA_MAP.get(symbol) ?? defaultMetadata(symbol);
+  const pendingDeal = computePendingDealAssessment(info.pendingDealSeed, verified);
+
+  const tradePlan = buildTradePlan({
+    price: round2(price),
+    atr14,
+    fiftyTwoWeekHigh,
+    fiftyTwoWeekLow,
+    analystTargetAvg: verified.analystTargetAvg,
+    analystTargetHigh: verified.analystTargetHigh,
+    tier: info.tier,
+    suggestedAllocation: info.suggestedAllocation,
+  });
+
+  const evaluated = evaluateFivePillars({
+    price,
+    sma20,
+    sma50,
+    sma200,
+    rsi14,
+    macdHistogram: macd.histogram,
+    drawdownFromHighPct,
+    volumeRatio,
+    volumeFlowBias: volumeFlow.bias,
+    rsVsSpy6mPct,
+    stageStatus,
+    riskRewardRatio: tradePlan.riskRewardRatio,
+    verified,
+    pendingDeal,
+    tier: info.tier,
+    riskLevel: info.riskLevel,
+  });
+
+  return {
+    symbol,
+    name: info.sector === 'Custom' ? metaName : info.name,
+    exchange,
+    currency,
+    sector: info.sector,
+    tier: info.tier,
+    riskLevel: info.riskLevel,
+    horizonLabel: info.horizonLabel,
+    catalystDate: info.catalystDate,
+    catalystTitle: info.catalystTitle,
+    supplyBottleneck: info.supplyBottleneck,
+    macroTailwind: info.macroTailwind,
+    thesis: info.thesis,
+    keyRisk: info.keyRisk,
+    price: round2(price),
+    previousClose: round2(prevClose),
+    change,
+    changePercent,
+    dayHigh,
+    dayLow,
+    volume: latestVolume,
+    avgVolume30d,
+    volumeRatio,
+    volumeFlowBias: volumeFlow.bias,
+    upDownVolumeRatio: volumeFlow.ratio,
+    fiftyTwoWeekHigh,
+    fiftyTwoWeekLow,
+    drawdownFromHighPct,
+    distanceFromLowPct,
+    rangePositionPct,
+    sma20,
+    sma50,
+    sma200,
+    rsi14,
+    macdLine: macd.line,
+    macdSignal: macd.signal,
+    macdHistogram: macd.histogram,
+    atr14,
+    atrPct,
+    annualizedVolPct,
+    return3mPct,
+    return6mPct,
+    return1yPct,
+    rsVsSpy6mPct,
+    rsVsSpy1yPct,
+    stageStatus,
+    impliedUpsidePct,
+    analystUpsidePct,
+    verified,
+    pendingDeal,
+    signal: evaluated.signal,
+    managerAction: evaluated.managerAction,
+    pillarScore: evaluated.pillarScore,
+    tradePlan,
+    signalReasons: evaluated.reasons,
+    sparkline: bars.slice(-30).map((b) => round2(b.close)),
+    history: bars.slice(-160).map((b) => ({ date: b.date, close: round2(b.close) })),
+    dataSource,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 async function fetchYahooChart(
   symbol: string,
-  verified: VerifiedFundamentals
+  verified: VerifiedFundamentals,
+  spy: { return6mPct: number | null; return1yPct: number | null }
 ): Promise<ScreenedStock | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     symbol
   )}?range=1y&interval=1d&includePrePost=false`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7500);
+  const timeout = setTimeout(() => controller.abort(), 7000);
 
   try {
     const res = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0',
-        Accept: 'application/json',
-      },
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
       signal: controller.signal,
     });
-
     if (!res.ok) return null;
     const json = (await res.json()) as RawYahooChartResponse;
     const result = json.chart?.result?.[0];
@@ -1254,7 +1945,6 @@ async function fetchYahooChart(
 
     const bars: Array<{ date: string; close: number; high: number; low: number; volume: number }> =
       [];
-
     for (let i = 0; i < timestamps.length; i++) {
       const c = rawCloses[i];
       if (typeof c === 'number' && Number.isFinite(c) && c > 0) {
@@ -1265,177 +1955,40 @@ async function fetchYahooChart(
         bars.push({ date: dt, close: c, high: h, low: l, volume: v });
       }
     }
-
     if (bars.length < 2) return null;
 
-    const closes = bars.map((b) => b.close);
     const latestClose = bars[bars.length - 1].close;
     const price =
       typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0
         ? meta.regularMarketPrice
         : latestClose;
-
     const prevClose =
       bars.length >= 2
         ? bars[bars.length - 2].close
         : meta.previousClose ?? meta.chartPreviousClose ?? price;
-
-    const change = round2(price - prevClose);
-    const changePercent = prevClose > 0 ? round2((change / prevClose) * 100) : 0;
-
-    const highSeries = bars.map((b) => b.high);
-    const lowSeries = bars.map((b) => b.low);
-    const fiftyTwoWeekHigh = round2(
-      Math.max(meta.fiftyTwoWeekHigh ?? 0, ...highSeries, price)
-    );
-    const fiftyTwoWeekLow = round2(
-      Math.min(
-        meta.fiftyTwoWeekLow && meta.fiftyTwoWeekLow > 0 ? meta.fiftyTwoWeekLow : Infinity,
-        ...lowSeries,
-        price
-      )
-    );
-
-    const drawdownFromHighPct =
-      fiftyTwoWeekHigh > 0 ? round2(((price - fiftyTwoWeekHigh) / fiftyTwoWeekHigh) * 100) : 0;
-    const distanceFromLowPct =
-      fiftyTwoWeekLow > 0 ? round2(((price - fiftyTwoWeekLow) / fiftyTwoWeekLow) * 100) : 0;
-    const rangeSpan = fiftyTwoWeekHigh - fiftyTwoWeekLow;
-    const rangePositionPct =
-      rangeSpan > 0 ? round2(((price - fiftyTwoWeekLow) / rangeSpan) * 100) : 50;
-
-    const recentVols = bars.slice(-30).map((b) => b.volume).filter((v) => v > 0);
-    const avgVolume30d =
-      recentVols.length > 0
-        ? Math.round(recentVols.reduce((acc, v) => acc + v, 0) / recentVols.length)
-        : 0;
     const latestVolume =
       typeof meta.regularMarketVolume === 'number' && meta.regularMarketVolume > 0
         ? meta.regularMarketVolume
         : bars[bars.length - 1].volume;
-    const volumeRatio = avgVolume30d > 0 ? round2(latestVolume / avgVolume30d) : 1;
 
-    const volumeFlow = computeVolumeFlow(bars);
-    const sma20 = computeSMA(closes, 20);
-    const sma50 = computeSMA(closes, 50);
-    const sma200 = computeSMA(closes, 200);
-    const rsi14 = computeRSI(closes, 14);
-    const macd = computeMACD(closes);
-    const atr14 = computeATR(bars, 14);
-    const atrPct = atr14 !== null && price > 0 ? round2((atr14 / price) * 100) : null;
-    const annualizedVolPct = computeAnnualizedVolatility(closes);
-    const return3mPct = computeReturnPct(closes, 63);
-    const return6mPct = computeReturnPct(closes, 126);
-    const return1yPct =
-      closes.length > 10 && closes[0] > 0
-        ? round2(((price - closes[0]) / closes[0]) * 100)
-        : null;
-
-    const impliedUpsidePct =
-      price > 0 && fiftyTwoWeekHigh > price
-        ? round2(((fiftyTwoWeekHigh - price) / price) * 100)
-        : 0;
-
-    const analystUpsidePct =
-      verified.analystTargetAvg && price > 0
-        ? round2(((verified.analystTargetAvg - price) / price) * 100)
-        : null;
-
-    const info = METADATA_MAP.get(symbol) ?? defaultMetadata(symbol);
-
-    const tradePlan = buildTradePlan({
-      price: round2(price),
-      atr14,
-      fiftyTwoWeekHigh,
-      fiftyTwoWeekLow,
-      analystTargetAvg: verified.analystTargetAvg,
-      analystTargetHigh: verified.analystTargetHigh,
-      tier: info.tier,
-      suggestedAllocation: info.suggestedAllocation,
-    });
-
-    const evaluated = evaluateFivePillars({
-      price,
-      sma20,
-      sma50,
-      sma200,
-      rsi14,
-      macdHistogram: macd.histogram,
-      drawdownFromHighPct,
-      volumeRatio,
-      volumeFlowBias: volumeFlow.bias,
-      riskRewardRatio: tradePlan.riskRewardRatio,
-      verified,
-      tier: info.tier,
-      riskLevel: info.riskLevel,
-      supplyBottleneck: info.supplyBottleneck,
-    });
-
-    const history: PricePoint[] = bars.slice(-160).map((b) => ({
-      date: b.date,
-      close: round2(b.close),
-    }));
-    const sparkline = bars.slice(-30).map((b) => round2(b.close));
-
-    return {
+    return assembleStock({
       symbol,
-      name: info.sector === 'Custom' ? meta.shortName || meta.longName || symbol : info.name,
+      metaName: meta.shortName || meta.longName || symbol,
       exchange: meta.exchangeName || 'US',
       currency: meta.currency || 'USD',
-      sector: info.sector,
-      tier: info.tier,
-      riskLevel: info.riskLevel,
-      horizonLabel: info.horizonLabel,
-      catalystDate: info.catalystDate,
-      catalystTitle: info.catalystTitle,
-      supplyBottleneck: info.supplyBottleneck,
-      macroTailwind: info.macroTailwind,
-      thesis: info.thesis,
-      keyRisk: info.keyRisk,
-      price: round2(price),
-      previousClose: round2(prevClose),
-      change,
-      changePercent,
+      price,
+      prevClose,
       dayHigh:
         typeof meta.regularMarketDayHigh === 'number' ? round2(meta.regularMarketDayHigh) : null,
-      dayLow:
-        typeof meta.regularMarketDayLow === 'number' ? round2(meta.regularMarketDayLow) : null,
-      volume: latestVolume,
-      avgVolume30d,
-      volumeRatio,
-      volumeFlowBias: volumeFlow.bias,
-      upDownVolumeRatio: volumeFlow.ratio,
-      fiftyTwoWeekHigh,
-      fiftyTwoWeekLow,
-      drawdownFromHighPct,
-      distanceFromLowPct,
-      rangePositionPct,
-      sma20,
-      sma50,
-      sma200,
-      rsi14,
-      macdLine: macd.line,
-      macdSignal: macd.signal,
-      macdHistogram: macd.histogram,
-      atr14,
-      atrPct,
-      annualizedVolPct,
-      return3mPct,
-      return6mPct,
-      return1yPct,
-      impliedUpsidePct,
-      analystUpsidePct,
+      dayLow: typeof meta.regularMarketDayLow === 'number' ? round2(meta.regularMarketDayLow) : null,
+      latestVolume,
+      meta52High: meta.fiftyTwoWeekHigh,
+      meta52Low: meta.fiftyTwoWeekLow,
+      bars,
       verified,
-      signal: evaluated.signal,
-      managerAction: evaluated.managerAction,
-      pillarScore: evaluated.pillarScore,
-      tradePlan,
-      signalReasons: evaluated.reasons,
-      sparkline,
-      history,
+      spy,
       dataSource: 'yahoo',
-      updatedAt: new Date().toISOString(),
-    };
+    });
   } catch {
     return null;
   } finally {
@@ -1445,12 +1998,13 @@ async function fetchYahooChart(
 
 async function fetchStooqFallback(
   symbol: string,
-  verified: VerifiedFundamentals
+  verified: VerifiedFundamentals,
+  spy: { return6mPct: number | null; return1yPct: number | null }
 ): Promise<ScreenedStock | null> {
   const stooqSym = `${symbol.toLowerCase().replace(/\./g, '-')}.us`;
   const url = `https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqSym)}&i=d`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7500);
+  const timeout = setTimeout(() => controller.abort(), 7000);
 
   try {
     const res = await fetch(url, {
@@ -1481,143 +2035,23 @@ async function fetchStooqFallback(
         });
       }
     }
-
     if (bars.length < 2) return null;
 
-    const closes = bars.map((b) => b.close);
-    const price = closes[closes.length - 1];
-    const prevClose = closes[closes.length - 2];
-    const change = round2(price - prevClose);
-    const changePercent = prevClose > 0 ? round2((change / prevClose) * 100) : 0;
-
-    const fiftyTwoWeekHigh = round2(Math.max(...bars.map((b) => b.high)));
-    const fiftyTwoWeekLow = round2(Math.min(...bars.map((b) => b.low)));
-    const drawdownFromHighPct =
-      fiftyTwoWeekHigh > 0 ? round2(((price - fiftyTwoWeekHigh) / fiftyTwoWeekHigh) * 100) : 0;
-    const distanceFromLowPct =
-      fiftyTwoWeekLow > 0 ? round2(((price - fiftyTwoWeekLow) / fiftyTwoWeekLow) * 100) : 0;
-    const rangeSpan = fiftyTwoWeekHigh - fiftyTwoWeekLow;
-    const rangePositionPct =
-      rangeSpan > 0 ? round2(((price - fiftyTwoWeekLow) / rangeSpan) * 100) : 50;
-
-    const recentVols = bars.slice(-30).map((b) => b.volume).filter((v) => v > 0);
-    const avgVolume30d =
-      recentVols.length > 0
-        ? Math.round(recentVols.reduce((acc, v) => acc + v, 0) / recentVols.length)
-        : 0;
-    const latestVolume = bars[bars.length - 1].volume;
-    const volumeRatio = avgVolume30d > 0 ? round2(latestVolume / avgVolume30d) : 1;
-
-    const volumeFlow = computeVolumeFlow(bars);
-    const sma20 = computeSMA(closes, 20);
-    const sma50 = computeSMA(closes, 50);
-    const sma200 = computeSMA(closes, 200);
-    const rsi14 = computeRSI(closes, 14);
-    const macd = computeMACD(closes);
-    const atr14 = computeATR(bars, 14);
-    const atrPct = atr14 !== null && price > 0 ? round2((atr14 / price) * 100) : null;
-    const annualizedVolPct = computeAnnualizedVolatility(closes);
-    const return3mPct = computeReturnPct(closes, 63);
-    const return6mPct = computeReturnPct(closes, 126);
-    const return1yPct =
-      closes.length > 10 && closes[0] > 0
-        ? round2(((price - closes[0]) / closes[0]) * 100)
-        : null;
-    const impliedUpsidePct =
-      price > 0 && fiftyTwoWeekHigh > price
-        ? round2(((fiftyTwoWeekHigh - price) / price) * 100)
-        : 0;
-    const analystUpsidePct =
-      verified.analystTargetAvg && price > 0
-        ? round2(((verified.analystTargetAvg - price) / price) * 100)
-        : null;
-
-    const info = METADATA_MAP.get(symbol) ?? defaultMetadata(symbol);
-    const tradePlan = buildTradePlan({
-      price: round2(price),
-      atr14,
-      fiftyTwoWeekHigh,
-      fiftyTwoWeekLow,
-      analystTargetAvg: verified.analystTargetAvg,
-      analystTargetHigh: verified.analystTargetHigh,
-      tier: info.tier,
-      suggestedAllocation: info.suggestedAllocation,
-    });
-
-    const evaluated = evaluateFivePillars({
-      price,
-      sma20,
-      sma50,
-      sma200,
-      rsi14,
-      macdHistogram: macd.histogram,
-      drawdownFromHighPct,
-      volumeRatio,
-      volumeFlowBias: volumeFlow.bias,
-      riskRewardRatio: tradePlan.riskRewardRatio,
-      verified,
-      tier: info.tier,
-      riskLevel: info.riskLevel,
-      supplyBottleneck: info.supplyBottleneck,
-    });
-
-    return {
+    return assembleStock({
       symbol,
-      name: info.name,
+      metaName: symbol,
       exchange: 'US',
       currency: 'USD',
-      sector: info.sector,
-      tier: info.tier,
-      riskLevel: info.riskLevel,
-      horizonLabel: info.horizonLabel,
-      catalystDate: info.catalystDate,
-      catalystTitle: info.catalystTitle,
-      supplyBottleneck: info.supplyBottleneck,
-      macroTailwind: info.macroTailwind,
-      thesis: info.thesis,
-      keyRisk: info.keyRisk,
-      price: round2(price),
-      previousClose: round2(prevClose),
-      change,
-      changePercent,
+      price: bars[bars.length - 1].close,
+      prevClose: bars[bars.length - 2].close,
       dayHigh: round2(bars[bars.length - 1].high),
       dayLow: round2(bars[bars.length - 1].low),
-      volume: latestVolume,
-      avgVolume30d,
-      volumeRatio,
-      volumeFlowBias: volumeFlow.bias,
-      upDownVolumeRatio: volumeFlow.ratio,
-      fiftyTwoWeekHigh,
-      fiftyTwoWeekLow,
-      drawdownFromHighPct,
-      distanceFromLowPct,
-      rangePositionPct,
-      sma20,
-      sma50,
-      sma200,
-      rsi14,
-      macdLine: macd.line,
-      macdSignal: macd.signal,
-      macdHistogram: macd.histogram,
-      atr14,
-      atrPct,
-      annualizedVolPct,
-      return3mPct,
-      return6mPct,
-      return1yPct,
-      impliedUpsidePct,
-      analystUpsidePct,
+      latestVolume: bars[bars.length - 1].volume,
+      bars,
       verified,
-      signal: evaluated.signal,
-      managerAction: evaluated.managerAction,
-      pillarScore: evaluated.pillarScore,
-      tradePlan,
-      signalReasons: evaluated.reasons,
-      sparkline: bars.slice(-30).map((b) => round2(b.close)),
-      history: bars.slice(-160).map((b) => ({ date: b.date, close: round2(b.close) })),
+      spy,
       dataSource: 'stooq',
-      updatedAt: new Date().toISOString(),
-    };
+    });
   } catch {
     return null;
   } finally {
@@ -1628,6 +2062,7 @@ async function fetchStooqFallback(
 async function fetchSingleStock(
   symbol: string,
   verified: VerifiedFundamentals,
+  spy: { return6mPct: number | null; return1yPct: number | null },
   bypassCache: boolean
 ): Promise<ScreenedStock | null> {
   const now = Date.now();
@@ -1636,9 +2071,9 @@ async function fetchSingleStock(
     return cached.data;
   }
 
-  let data = await fetchYahooChart(symbol, verified);
+  let data = await fetchYahooChart(symbol, verified, spy);
   if (!data) {
-    data = await fetchStooqFallback(symbol, verified);
+    data = await fetchStooqFallback(symbol, verified, spy);
   }
 
   if (data) {
@@ -1654,27 +2089,36 @@ export async function runScreener(
   const targetSymbols = symbols && symbols.length > 0 ? symbols : sanitizeSymbols();
   const bypassCache = options?.bypassCache ?? false;
 
-  // Fetch verified SEC EDGAR (4m TTL) & Nasdaq financials (30m TTL) without hammering financials on every price refresh
-  const verifiedMap = await fetchVerifiedBatch(targetSymbols, false);
-
-  const settled = await Promise.all(
-    targetSymbols.map(async (sym) => ({
-      sym,
-      data: await fetchSingleStock(sym, verifiedMap.get(sym) ?? emptyVerified(), bypassCache),
-    }))
-  );
+  // Fetch SPY benchmark + Verified SEC/Nasdaq data in parallel!
+  const [spy, verifiedMap] = await Promise.all([
+    fetchSpyBenchmark(),
+    fetchVerifiedBatch(targetSymbols, false),
+  ]);
 
   const stocks: ScreenedStock[] = [];
   const failedSymbols: string[] = [];
 
-  for (const item of settled) {
-    if (item.data) stocks.push(item.data);
-    else failedSymbols.push(item.sym);
+  // Batch price fetches (8 concurrent) to stay polite with Yahoo Finance
+  const priceBatchSize = 8;
+  for (let i = 0; i < targetSymbols.length; i += priceBatchSize) {
+    const chunk = targetSymbols.slice(i, i + priceBatchSize);
+    const settled = await Promise.all(
+      chunk.map(async (sym) => ({
+        sym,
+        data: await fetchSingleStock(sym, verifiedMap.get(sym) ?? emptyVerified(), spy, bypassCache),
+      }))
+    );
+    for (const item of settled) {
+      if (item.data) stocks.push(item.data);
+      else failedSymbols.push(item.sym);
+    }
   }
 
   return {
     status: 'ok',
     fetchedAt: new Date().toISOString(),
+    spyReturn6mPct: spy.return6mPct,
+    spyReturn1yPct: spy.return1yPct,
     totalRequested: targetSymbols.length,
     totalLoaded: stocks.length,
     failedSymbols,
@@ -1692,19 +2136,17 @@ export function evaluateAlerts(
     const triggers: string[] = [];
     const topSec = s.verified.secFilings[0] ?? null;
 
-    // 1. PRIORITY: Fresh Official SEC EDGAR Acquisition / Material Contract / 13D
     if (s.verified.hasFreshMajorFiling && topSec) {
       triggers.push(`🚨 SEC ${topSec.form} (${topSec.filingDate}): ${topSec.category}`);
     }
-
-    // 2. High-Conviction 5-Pillar Setup
+    if (s.verified.insiderSignal === 'Net Insider Buy (P)') {
+      triggers.push(`Insider Beli Pasar Terbuka (${s.verified.insiderBuyCount60d}x Form 4 P)`);
+    }
     if (s.managerAction === 'STRONG BUY SETUP') {
       triggers.push(
-        `Strong Buy 5-Pilar (${s.pillarScore.total}/100, R:R 1:${s.tradePlan.riskRewardRatio.toFixed(1)})`
+        `Strong Buy 5-Pilar (${s.pillarScore.total}/100 · Deal ${s.pendingDeal.probabilityPct}%)`
       );
     }
-
-    // 3. Technical & Flow Triggers
     if (s.rsi14 !== null && s.rsi14 <= thresholds.rsiOversold) {
       triggers.push(`RSI Oversold (${s.rsi14.toFixed(1)} <= ${thresholds.rsiOversold})`);
     }
@@ -1717,8 +2159,8 @@ export function evaluateAlerts(
     if (s.volumeRatio >= thresholds.volumeSpike) {
       triggers.push(`Lonjakan Volume ${s.volumeRatio.toFixed(2)}x (${s.volumeFlowBias})`);
     }
-    if (s.signal === 'Breakout' && s.volumeFlowBias === 'Akumulasi') {
-      triggers.push('Konfirmasi Breakout + Arus Akumulasi');
+    if (s.stageStatus === 'Stage 2 · Uptrend Institusional' && (s.rsVsSpy6mPct ?? 0) >= 20) {
+      triggers.push(`Stage 2 RS +${s.rsVsSpy6mPct?.toFixed(0)}% vs SPY`);
     }
 
     if (triggers.length > 0) {
@@ -1735,11 +2177,17 @@ export function evaluateAlerts(
         marketCapUsd: s.verified.marketCapUsd,
         marketCapBucket: s.verified.marketCapBucket,
         financialHealthGrade: s.verified.financialHealthGrade,
+        dilutionStatus: s.verified.dilutionStatus,
+        quarterlyTrendLabel: s.verified.quarterlyTrendLabel,
+        insiderSignal: s.verified.insiderSignal,
+        rsVsSpy6mPct: s.rsVsSpy6mPct,
+        stageStatus: s.stageStatus,
         revenueGrowthYoY: s.verified.revenueGrowthYoY,
         analystTargetAvg: s.verified.analystTargetAvg,
         analystUpsidePct: s.analystUpsidePct,
         hasFreshMajorFiling: s.verified.hasFreshMajorFiling,
         latestSecEvent: topSec,
+        pendingDeal: s.pendingDeal,
         supplyBottleneck: s.supplyBottleneck,
         signal: s.signal,
         managerAction: s.managerAction,
@@ -1755,7 +2203,6 @@ export function evaluateAlerts(
     }
   }
 
-  // Sort: Fresh SEC 8-K M&A/Contract first, then 5-Pillar Conviction Score
   return alerts.sort((a, b) => {
     if (a.hasFreshMajorFiling !== b.hasFreshMajorFiling) {
       return a.hasFreshMajorFiling ? -1 : 1;
@@ -1763,15 +2210,12 @@ export function evaluateAlerts(
     if (b.convictionScore !== a.convictionScore) {
       return b.convictionScore - a.convictionScore;
     }
-    return Math.abs(b.changePercent) - Math.abs(a.changePercent);
+    return b.pendingDeal.probabilityPct - a.pendingDeal.probabilityPct;
   });
 }
 
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function formatCompactMoney(val: number | null): string {
@@ -1805,25 +2249,10 @@ function buildFundManagerMemo(params: {
   const wibStamp = formatWibTimestamp(checkedAt);
 
   const strongCount = stocks.filter((s) => s.managerAction === 'STRONG BUY SETUP').length;
-  const accCount = stocks.filter((s) => s.managerAction === 'ACCUMULATE').length;
+  const stage2Count = stocks.filter(
+    (s) => s.stageStatus === 'Stage 2 · Uptrend Institusional'
+  ).length;
   const secFreshCount = stocks.filter((s) => s.verified.hasFreshMajorFiling).length;
-
-  const sectorStats = new Map<string, { sum: number; count: number }>();
-  for (const s of stocks) {
-    const cur = sectorStats.get(s.sector) ?? { sum: 0, count: 0 };
-    cur.sum += s.changePercent;
-    cur.count += 1;
-    sectorStats.set(s.sector, cur);
-  }
-  let leadSector = 'AI Infra & Power';
-  let leadAvg = -999;
-  for (const [sec, st] of sectorStats.entries()) {
-    const avg = st.sum / st.count;
-    if (avg > leadAvg) {
-      leadAvg = avg;
-      leadSector = sec;
-    }
-  }
 
   const actionableAlerts = alerts.filter((a) => a.managerAction !== 'AVOID / HIGH RISK');
   const featured: ScreenerAlert[] =
@@ -1846,11 +2275,17 @@ function buildFundManagerMemo(params: {
             marketCapUsd: s.verified.marketCapUsd,
             marketCapBucket: s.verified.marketCapBucket,
             financialHealthGrade: s.verified.financialHealthGrade,
+            dilutionStatus: s.verified.dilutionStatus,
+            quarterlyTrendLabel: s.verified.quarterlyTrendLabel,
+            insiderSignal: s.verified.insiderSignal,
+            rsVsSpy6mPct: s.rsVsSpy6mPct,
+            stageStatus: s.stageStatus,
             revenueGrowthYoY: s.verified.revenueGrowthYoY,
             analystTargetAvg: s.verified.analystTargetAvg,
             analystUpsidePct: s.analystUpsidePct,
             hasFreshMajorFiling: s.verified.hasFreshMajorFiling,
             latestSecEvent: s.verified.secFilings[0] ?? null,
+            pendingDeal: s.pendingDeal,
             supplyBottleneck: s.supplyBottleneck,
             signal: s.signal,
             managerAction: s.managerAction,
@@ -1865,12 +2300,12 @@ function buildFundManagerMemo(params: {
           }));
 
   const titleLine = forceTest
-    ? 'MERIDIAN FUND DESK — BRIEFING MULTIBAGGER (LIVE TEST)'
+    ? 'MERIDIAN FUND DESK — BRIEFING SEMESTERAN/TAHUNAN (LIVE TEST)'
     : secFreshCount > 0
-    ? 'MERIDIAN FUND DESK — RADAR SEC 8-K & ALERT SAHAM AS'
-    : 'MERIDIAN FUND DESK — ALERT REKOMENDASI SAHAM AS';
+    ? 'MERIDIAN FUND DESK — RADAR SEC 8-K & PELUANG MULTIBAGGER'
+    : 'MERIDIAN FUND DESK — BRIEFING MULTIBAGGER 5-PILAR';
 
-  const macroLine = `Regime (${stocks.length} small/mid-cap): ${strongCount} Strong Buy · ${accCount} Accumulate · ${secFreshCount} Filing SEC Baru | Sektor terkuat: ${leadSector} (${leadAvg >= 0 ? '+' : ''}${leadAvg.toFixed(2)}%)`;
+  const macroLine = `Rezim (${stocks.length} emiten): ${strongCount} Strong Buy · ${stage2Count} Stage 2 Uptrend · ${secFreshCount} Filing SEC Baru`;
 
   const plainBlocks: string[] = [titleLine, `Waktu: ${wibStamp}`, macroLine, ''];
   const htmlBlocks: string[] = [
@@ -1884,42 +2319,37 @@ function buildFundManagerMemo(params: {
     const sign = item.changePercent >= 0 ? '+' : '';
     const tp = item.tradePlan;
     const ps = item.pillarScore;
+    const pd = item.pendingDeal;
     const mcapText = formatCompactMoney(item.marketCapUsd);
-    const revGrowthText =
-      item.revenueGrowthYoY !== null
-        ? `Rev ${item.revenueGrowthYoY >= 0 ? '+' : ''}${item.revenueGrowthYoY.toFixed(0)}% YoY`
-        : 'Rev: Tahap Awal';
+    const rsText =
+      item.rsVsSpy6mPct !== null
+        ? `RS 6B ${item.rsVsSpy6mPct >= 0 ? '+' : ''}${item.rsVsSpy6mPct.toFixed(0)}% vs SPY`
+        : 'RS: N/A';
     const analystText =
       item.analystTargetAvg !== null && item.analystUpsidePct !== null
-        ? `Target Analis $${item.analystTargetAvg.toFixed(2)} (${item.analystUpsidePct >= 0 ? '+' : ''}${item.analystUpsidePct.toFixed(0)}%)`
-        : 'Target Analis: N/A';
-    const secLine = item.latestSecEvent
-      ? `SEC ${item.latestSecEvent.form} (${item.latestSecEvent.filingDate}): ${item.latestSecEvent.category}`
-      : 'Belum ada 8-K akuisisi/kontrak baru 90H';
+        ? `Analis $${item.analystTargetAvg.toFixed(2)} (${item.analystUpsidePct >= 0 ? '+' : ''}${item.analystUpsidePct.toFixed(0)}%)`
+        : 'Analis: N/A';
 
     const plainCard = [
       `${idx + 1}. ${item.symbol} (${item.name}) — ${item.managerAction} [${ps.total}/100]`,
-      `   ${item.tier} | Cap: ${mcapText} (${item.marketCapBucket})`,
-      `   Harga: $${item.price.toFixed(2)} (${sign}${item.changePercent.toFixed(2)}%) | RSI: ${item.rsi14 ?? '-'} | Flow: ${item.volumeFlowBias}`,
-      `   Fundamental: ${item.financialHealthGrade} · ${revGrowthText} · ${analystText}`,
-      `   Radar SEC EDGAR: ${secLine}`,
-      `   Skor 5-Pilar: Fund ${ps.fundamental}/20 · Cap ${ps.runway}/20 · SEC ${ps.secCatalyst}/20 · Tek ${ps.technical}/20 · Flow ${ps.flow}/20`,
-      `   Trade Plan: Beli $${tp.entryLow.toFixed(2)}–$${tp.entryHigh.toFixed(2)} | TP1 $${tp.target1.toFixed(2)} (+${tp.target1Pct.toFixed(0)}%) | TP2 $${tp.target2.toFixed(2)} (+${tp.target2Pct.toFixed(0)}%) | SL $${tp.stopLoss.toFixed(2)} (${tp.stopLossPct.toFixed(0)}%) | R:R 1:${tp.riskRewardRatio.toFixed(1)}`,
-      `   Supply Bottleneck: ${item.supplyBottleneck}`,
-      `   Pemicu: ${item.triggers.slice(0, 2).join('; ')}`,
-      `   Risiko: ${item.keyRisk}`,
+      `   Cap: ${mcapText} | Harga: $${item.price.toFixed(2)} (${sign}${item.changePercent.toFixed(2)}%) | ${analystText}`,
+      `   DNA 4-Filter: Kuartalan ${item.quarterlyTrendLabel} · ${item.dilutionStatus} · ${rsText} · ${item.insiderSignal}`,
+      `   Stage & Neraca: ${item.stageStatus} · ${item.financialHealthGrade}`,
+      `   Rencana Deal/Kontrak [${pd.probabilityPct}% — ${pd.status}]: ${pd.headline}`,
+      `   Penjelasan: ${pd.explanation}`,
+      `   Dasar Skor Deal: ${pd.probabilityBasis}`,
+      `   Syarat Batal: ${pd.blockingRisk}`,
+      `   Trade Plan (6–18 Bln): Beli $${tp.entryLow.toFixed(2)}–$${tp.entryHigh.toFixed(2)} | TP2 $${tp.target2.toFixed(2)} (+${tp.target2Pct.toFixed(0)}%) | SL $${tp.stopLoss.toFixed(2)} (${tp.stopLossPct.toFixed(0)}%) | R:R 1:${tp.riskRewardRatio.toFixed(1)}`,
     ].join('\n');
 
     const htmlCard = [
       `<b>${idx + 1}. ${escapeHtml(item.symbol)} (${escapeHtml(item.name)}) — ${escapeHtml(item.managerAction)} [${ps.total}/100]</b>`,
-      `${escapeHtml(item.tier)} · Cap <code>${escapeHtml(mcapText)}</code>`,
-      `Harga: <code>$${item.price.toFixed(2)} (${sign}${item.changePercent.toFixed(2)}%)</code> | RSI: <code>${item.rsi14 ?? '-'}</code> | Flow: ${escapeHtml(item.volumeFlowBias)}`,
-      `<b>Neraca &amp; Konsensus:</b> ${escapeHtml(item.financialHealthGrade)} · ${escapeHtml(revGrowthText)} · ${escapeHtml(analystText)}`,
-      `<b>Radar SEC:</b> ${escapeHtml(secLine)}`,
-      `Pilar: Fund ${ps.fundamental} · Cap ${ps.runway} · SEC ${ps.secCatalyst} · Tek ${ps.technical} · Flow ${ps.flow} (/20)`,
+      `Cap <code>${escapeHtml(mcapText)}</code> · Harga <code>$${item.price.toFixed(2)} (${sign}${item.changePercent.toFixed(2)}%)</code> · ${escapeHtml(analystText)}`,
+      `<b>DNA 4-Filter:</b> Kuartal ${escapeHtml(item.quarterlyTrendLabel)} · ${escapeHtml(item.dilutionStatus)} · ${escapeHtml(rsText)} · ${escapeHtml(item.insiderSignal)}`,
+      `<b>Rencana Deal [${pd.probabilityPct}% · ${escapeHtml(pd.status)}]:</b> ${escapeHtml(pd.headline)}`,
+      `${escapeHtml(pd.explanation)}`,
+      `<i>Dasar Peluang:</i> ${escapeHtml(pd.probabilityBasis)} | <i>Risiko Batal:</i> ${escapeHtml(pd.blockingRisk)}`,
       `<b>Trade Plan:</b> Beli <code>$${tp.entryLow.toFixed(2)}–$${tp.entryHigh.toFixed(2)}</code> | TP2 <code>$${tp.target2.toFixed(2)} (+${tp.target2Pct.toFixed(0)}%)</code> | SL <code>$${tp.stopLoss.toFixed(2)} (${tp.stopLossPct.toFixed(0)}%)</code> | R:R <code>1:${tp.riskRewardRatio.toFixed(1)}</code>`,
-      `<b>Supply:</b> ${escapeHtml(item.supplyBottleneck)}`,
-      `<b>Pemicu:</b> ${escapeHtml(item.triggers.slice(0, 2).join(' · '))}`,
     ].join('\n');
 
     plainBlocks.push(plainCard, '');
@@ -1927,7 +2357,7 @@ function buildFundManagerMemo(params: {
   });
 
   const footer =
-    'Sumber Terverifikasi: SEC EDGAR, Laporan Keuangan Nasdaq, Konsensus Analis & Yahoo Finance (edukatif, bukan nasihat keuangan).';
+    'Sumber: SEC EDGAR (8-K & Form 4 XML), Laporan Keuangan Kuartalan/Tahunan Nasdaq & Yahoo Finance (edukatif).';
   plainBlocks.push(footer);
   htmlBlocks.push(`<i>${escapeHtml(footer)}</i>`);
 
@@ -2058,7 +2488,8 @@ export async function runCronScan(options?: {
   const startedAt = Date.now();
   const envSymbols = process.env.CRON_SYMBOLS;
   const symbols = options?.symbols ?? sanitizeSymbols(envSymbols);
-  const screener = await runScreener(symbols, { bypassCache: true });
+  // 60s price TTL refreshes naturally on every 5-minute cron while preventing back-to-back Yahoo 429 on manual UI tests
+  const screener = await runScreener(symbols, { bypassCache: false });
   const alerts = evaluateAlerts(screener.stocks, options?.thresholds ?? DEFAULT_ALERT_THRESHOLDS);
 
   const checkedAt = new Date().toISOString();
@@ -2097,11 +2528,14 @@ export async function runCronScan(options?: {
       price: s.price,
       changePercent: s.changePercent,
       rsi14: s.rsi14,
+      rsVsSpy6mPct: s.rsVsSpy6mPct,
+      stageStatus: s.stageStatus,
       drawdownFromHighPct: s.drawdownFromHighPct,
       signal: s.signal,
       managerAction: s.managerAction,
       convictionScore: s.pillarScore.total,
       riskRewardRatio: s.tradePlan.riskRewardRatio,
+      dealProbabilityPct: s.pendingDeal.probabilityPct,
       hasFreshMajorFiling: s.verified.hasFreshMajorFiling,
     }));
 

@@ -291,7 +291,8 @@ export function CronDeployPanel({
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Ticker &amp; Cap</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Aksi &amp; Skor 5-Pilar</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Neraca &amp; SEC</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">DNA 4-Filter</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Rencana Deal (Prob %)</th>
                       <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">TP2 / SL (R:R)</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Pemicu Alert</th>
                     </tr>
@@ -321,18 +322,26 @@ export function CronDeployPanel({
                         </td>
                         <td className="px-4 py-2.5 text-xs">
                           <div className="font-medium text-slate-800 dark:text-slate-200">
-                            {alert.financialHealthGrade}
+                            {alert.stageStatus.split(' · ')[0]} · {alert.quarterlyTrendLabel}
                           </div>
+                          <div className="text-slate-500 dark:text-slate-400">
+                            {alert.dilutionStatus} · {alert.insiderSignal}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs">
                           <div
-                            className={
-                              alert.hasFreshMajorFiling
-                                ? 'font-semibold text-sky-700 dark:text-sky-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }
+                            className={`font-mono font-semibold tabular-nums ${
+                              alert.pendingDeal.probabilityPct >= 70
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : alert.pendingDeal.probabilityPct >= 50
+                                ? 'text-sky-700 dark:text-sky-400'
+                                : 'text-amber-700 dark:text-amber-400'
+                            }`}
                           >
-                            {alert.latestSecEvent
-                              ? `${alert.latestSecEvent.form} ${alert.latestSecEvent.category}`
-                              : 'Tidak ada 8-K baru'}
+                            {alert.pendingDeal.probabilityPct}% · {alert.pendingDeal.dealType}
+                          </div>
+                          <div className="max-w-[220px] truncate text-slate-500 dark:text-slate-400">
+                            {alert.pendingDeal.headline}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
@@ -367,7 +376,7 @@ export function CronDeployPanel({
                     Preview Memo Riset Fund Manager (Format Telegram)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Memuat Market Cap, Kesehatan Neraca, Konsensus Analis Wall Street, Radar SEC EDGAR 8-K/13D, Supply Bottleneck, Skor 5-Pilar, dan Trade Plan ATR.
+                    Memuat 4-Filter DNA Historis (Kuartal, Anti-Dilusi, RS vs SPY &amp; Stage, Insider Form 4 P/S), Probabilitas Rencana Akuisisi/Kontrak (%), Radar SEC 8-K/13D, dan Trade Plan ATR.
                   </p>
                 </div>
                 <button

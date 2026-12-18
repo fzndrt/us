@@ -179,6 +179,176 @@ export function StockDetailDrawer({
             </div>
           </section>
 
+          {/* 4-Filter Historical Multibagger DNA */}
+          <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                DNA Multibagger Historis (4 Filter Semesteran–Tahunan)
+              </h3>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Data Kuartalan, Cash Flow, SPY &amp; SEC XML
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3.5 text-sm sm:grid-cols-2">
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  1. Akselerasi Kuartalan {v.latestQuarterDate ? `(${v.latestQuarterDate})` : ''}
+                </div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    v.quarterlyTrendLabel === 'Akselerasi Kuat' || v.quarterlyTrendLabel === 'Infleksi Positif'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : v.quarterlyTrendLabel === 'Melambat'
+                      ? 'text-red-700 dark:text-red-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {v.quarterlyTrendLabel}
+                  {v.operatingLeverageInflection ? ' · Operating Leverage ↑' : ''}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  Rev Q {formatCompactMoney(v.quarterlyRevLatestUsd)} · QoQ {formatSignedPct(v.quarterlyRevQoQPct)} · 3Q {formatSignedPct(v.quarterlyRev3QChangePct)}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  2. Disiplin Anti-Dilusi (Cash Flow)
+                </div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    v.dilutionStatus === 'Anti-Dilusi / Buyback'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : v.dilutionStatus === 'Dilusi Tinggi (Waspada)'
+                      ? 'text-red-700 dark:text-red-400'
+                      : v.dilutionStatus === 'Dilusi Sedang'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {v.dilutionStatus}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  {v.dilutionPctOfCap !== null
+                    ? `${v.dilutionPctOfCap < 0 ? 'Buyback' : 'Emisi'} ${Math.abs(v.dilutionPctOfCap).toFixed(1)}% Cap`
+                    : 'Emisi —'}
+                  {' · '}OCF {formatCompactMoney(v.operatingCashFlowUsd)}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  3. Relative Strength vs S&amp;P 500 &amp; Stage
+                </div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    stock.stageStatus === 'Stage 2 · Uptrend Institusional'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : stock.stageStatus === 'Stage 1 · Base Akumulasi'
+                      ? 'text-sky-700 dark:text-sky-400'
+                      : stock.stageStatus === 'Stage 4 · Downtrend'
+                      ? 'text-red-700 dark:text-red-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {stock.stageStatus}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  RS 6B {formatSignedPct(stock.rsVsSpy6mPct)} · RS 1T {formatSignedPct(stock.rsVsSpy1yPct)} vs SPY
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  4. Insider SEC Form 4 (Buy P vs Sell S · 60H)
+                </div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    v.insiderSignal === 'Net Insider Buy (P)'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : v.insiderSignal === 'Net Insider Sell (S)'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {v.insiderSignal}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  Buy: {v.insiderBuyCount60d} ({formatCompactMoney(v.insiderBuyValueUsd)}) · Sell: {v.insiderSellCount60d} ({formatCompactMoney(v.insiderSellValueUsd)})
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Pending Acquisition / Contract / Regulatory Deal Probability */}
+          <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Rencana Akuisisi / Kontrak &amp; Probabilitas Terjadi
+                </h3>
+                <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {stock.pendingDeal.dealType} · {stock.pendingDeal.status}
+                </div>
+              </div>
+              <div className="text-right font-mono tabular-nums">
+                <span
+                  className={`text-lg font-bold ${
+                    stock.pendingDeal.probabilityPct >= 70
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : stock.pendingDeal.probabilityPct >= 50
+                      ? 'text-sky-700 dark:text-sky-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {stock.pendingDeal.probabilityPct}%
+                </span>
+                <div className="font-sans text-xs text-slate-500 dark:text-slate-400">
+                  {stock.pendingDeal.probabilityLabel}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div
+                className={`h-full ${
+                  stock.pendingDeal.probabilityPct >= 70
+                    ? 'bg-emerald-600 dark:bg-emerald-400'
+                    : stock.pendingDeal.probabilityPct >= 50
+                    ? 'bg-sky-600 dark:bg-sky-400'
+                    : 'bg-amber-600 dark:bg-amber-400'
+                }`}
+                style={{ width: `${Math.max(5, Math.min(100, stock.pendingDeal.probabilityPct))}%` }}
+              />
+            </div>
+
+            <div className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {stock.pendingDeal.headline}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              {stock.pendingDeal.explanation}
+            </p>
+
+            <div className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Dasar Skor Probabilitas:</span>{' '}
+              {stock.pendingDeal.probabilityBasis}
+            </div>
+
+            {stock.pendingDeal.supportingFactors.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                {stock.pendingDeal.supportingFactors.map((factor) => (
+                  <li key={factor}>• {factor}</li>
+                ))}
+              </ul>
+            )}
+
+            <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+              <span className="font-medium text-red-700 dark:text-red-400">Penghambat / Risiko Batal:</span>{' '}
+              {stock.pendingDeal.blockingRisk}
+            </p>
+          </section>
+
           {/* Verified Corporate Financials & Third-Party Consensus */}
           <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -278,7 +448,7 @@ export function StockDetailDrawer({
                 </h3>
               </div>
               <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                Form 4 Insider (30H): {v.insiderFilings30d}
+                Form 4 (30H): {v.insiderFilings30d} · {v.insiderSignal}
               </span>
             </div>
 

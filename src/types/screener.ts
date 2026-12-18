@@ -12,6 +12,35 @@ export type ConvictionTier =
   | 'Tier 3 · Micro/Small Biner'
   | 'Custom';
 
+export type StageStatus =
+  | 'Stage 2 · Uptrend Institusional'
+  | 'Stage 1 · Base Akumulasi'
+  | 'Stage 3 · Distribusi / Extended'
+  | 'Stage 4 · Downtrend';
+
+export type PendingDealType =
+  | 'Rencana Kontrak / Proyek'
+  | 'Rencana Akuisisi / M&A'
+  | 'Persetujuan Regulasi / FDA / NRC'
+  | 'Ekspansi Kapasitas / Kemitraan';
+
+export type PendingDealStatus =
+  | 'Terealisasi / Ditandatangani (SEC 8-K)'
+  | 'Tahap Final / Proses Resmi'
+  | 'Tahap Rencana / Negosiasi';
+
+export interface PendingDealAssessment {
+  dealType: PendingDealType;
+  status: PendingDealStatus;
+  headline: string;
+  explanation: string;
+  probabilityPct: number;
+  probabilityLabel: 'Tinggi (≥70%)' | 'Menengah (50%–69%)' | 'Spekulatif (<50%)';
+  probabilityBasis: string;
+  supportingFactors: string[];
+  blockingRisk: string;
+}
+
 export type MarketCapBucket =
   | 'Micro (<$500M)'
   | 'Small ($500M–$2B)'
@@ -27,6 +56,28 @@ export type FinancialHealthGrade =
   | 'Waspada Utang'
   | 'Pra-Pendapatan'
   | 'Belum Tersedia';
+
+export type DilutionStatus =
+  | 'Anti-Dilusi / Buyback'
+  | 'Dilusi Rendah'
+  | 'Dilusi Sedang'
+  | 'Dilusi Tinggi (Waspada)'
+  | 'Belum Tersedia';
+
+export type QuarterlyTrendLabel =
+  | 'Akselerasi Kuat'
+  | 'Infleksi Positif'
+  | 'Stabil'
+  | 'Melambat'
+  | 'Pra-Pendapatan'
+  | 'Belum Tersedia';
+
+export type InsiderSignal =
+  | 'Net Insider Buy (P)'
+  | 'Campuran (Buy & Sell)'
+  | 'Net Insider Sell (S)'
+  | 'Opsi / Grant Saja'
+  | 'Tidak Ada Form 4';
 
 export type SecFilingCategory =
   | 'Akuisisi / M&A'
@@ -57,8 +108,19 @@ export interface VerifiedFundamentals {
   totalDebtUsd: number | null;
   netCashUsd: number | null;
   cashToDebtRatio: number | null;
+  operatingCashFlowUsd: number | null;
   priceToSales: number | null;
   financialHealthGrade: FinancialHealthGrade;
+  latestQuarterDate: string | null;
+  quarterlyRevLatestUsd: number | null;
+  quarterlyRevQoQPct: number | null;
+  quarterlyRev3QChangePct: number | null;
+  quarterlyRevAccelerating: boolean;
+  operatingLeverageInflection: boolean;
+  quarterlyTrendLabel: QuarterlyTrendLabel;
+  netStockIssuanceUsd: number | null;
+  dilutionPctOfCap: number | null;
+  dilutionStatus: DilutionStatus;
   analystTargetAvg: number | null;
   analystTargetHigh: number | null;
   analystTargetLow: number | null;
@@ -68,6 +130,11 @@ export interface VerifiedFundamentals {
   secCik: string | null;
   secFilings: SecFilingEvent[];
   insiderFilings30d: number;
+  insiderBuyCount60d: number;
+  insiderSellCount60d: number;
+  insiderBuyValueUsd: number;
+  insiderSellValueUsd: number;
+  insiderSignal: InsiderSignal;
   hasFreshMajorFiling: boolean;
   hasAcquisitionOrContract: boolean;
   verifiedSources: string[];
@@ -163,9 +230,13 @@ export interface ScreenedStock {
   return3mPct: number | null;
   return6mPct: number | null;
   return1yPct: number | null;
+  rsVsSpy6mPct: number | null;
+  rsVsSpy1yPct: number | null;
+  stageStatus: StageStatus;
   impliedUpsidePct: number | null;
   analystUpsidePct: number | null;
   verified: VerifiedFundamentals;
+  pendingDeal: PendingDealAssessment;
   signal: SignalLabel;
   managerAction: ManagerAction;
   pillarScore: FivePillarScore;
@@ -180,6 +251,8 @@ export interface ScreenedStock {
 export interface ScreenerResponse {
   status: 'ok';
   fetchedAt: string;
+  spyReturn6mPct: number | null;
+  spyReturn1yPct: number | null;
   totalRequested: number;
   totalLoaded: number;
   failedSymbols: string[];
@@ -199,11 +272,17 @@ export interface ScreenerAlert {
   marketCapUsd: number | null;
   marketCapBucket: MarketCapBucket;
   financialHealthGrade: FinancialHealthGrade;
+  dilutionStatus: DilutionStatus;
+  quarterlyTrendLabel: QuarterlyTrendLabel;
+  insiderSignal: InsiderSignal;
+  rsVsSpy6mPct: number | null;
+  stageStatus: StageStatus;
   revenueGrowthYoY: number | null;
   analystTargetAvg: number | null;
   analystUpsidePct: number | null;
   hasFreshMajorFiling: boolean;
   latestSecEvent: SecFilingEvent | null;
+  pendingDeal: PendingDealAssessment;
   supplyBottleneck: string;
   signal: SignalLabel;
   managerAction: ManagerAction;
@@ -233,11 +312,14 @@ export interface CronRunResult {
     price: number;
     changePercent: number;
     rsi14: number | null;
+    rsVsSpy6mPct: number | null;
+    stageStatus: StageStatus;
     drawdownFromHighPct: number;
     signal: SignalLabel;
     managerAction: ManagerAction;
     convictionScore: number;
     riskRewardRatio: number;
+    dealProbabilityPct: number;
     hasFreshMajorFiling: boolean;
   }>;
   memoPreview: string;
