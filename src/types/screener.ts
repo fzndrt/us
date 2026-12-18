@@ -1,16 +1,77 @@
 export type SectorKey =
-  | 'AI & Semikonduktor'
+  | 'AI Infra & Power'
+  | 'Supply Kritis & Mineral'
   | 'Space & Defense'
   | 'Biotech PDUFA'
   | 'Quantum Computing'
-  | 'Nuclear & Power'
   | 'Custom';
 
 export type ConvictionTier =
-  | 'Tier 1 · Core'
-  | 'Tier 2 · Rebound'
-  | 'Tier 3 · Biner'
+  | 'Tier 1 · Supply Bottleneck'
+  | 'Tier 2 · Asymmetric Inflection'
+  | 'Tier 3 · Micro/Small Biner'
   | 'Custom';
+
+export type MarketCapBucket =
+  | 'Micro (<$500M)'
+  | 'Small ($500M–$2B)'
+  | 'Mid ($2B–$15B)'
+  | 'Large ($15B–$100B)'
+  | 'Mega (>$100B)'
+  | 'N/A';
+
+export type FinancialHealthGrade =
+  | 'Sehat (Net Cash)'
+  | 'Kuat'
+  | 'Moderat'
+  | 'Waspada Utang'
+  | 'Pra-Pendapatan'
+  | 'Belum Tersedia';
+
+export type SecFilingCategory =
+  | 'Akuisisi / M&A'
+  | 'Kontrak / Proyek Material'
+  | 'Institusional >5%'
+  | 'Rilis Material / Kinerja'
+  | 'Laporan Keuangan';
+
+export interface SecFilingEvent {
+  form: string;
+  filingDate: string;
+  items: string[];
+  category: SecFilingCategory;
+  summary: string;
+  url: string;
+  isHighImpact: boolean;
+  daysAgo: number;
+}
+
+export interface VerifiedFundamentals {
+  marketCapUsd: number | null;
+  marketCapBucket: MarketCapBucket;
+  financialPeriod: string | null;
+  revenueUsd: number | null;
+  revenueGrowthYoY: number | null;
+  grossMarginPct: number | null;
+  cashAndStInvUsd: number | null;
+  totalDebtUsd: number | null;
+  netCashUsd: number | null;
+  cashToDebtRatio: number | null;
+  priceToSales: number | null;
+  financialHealthGrade: FinancialHealthGrade;
+  analystTargetAvg: number | null;
+  analystTargetHigh: number | null;
+  analystTargetLow: number | null;
+  analystBuyCount: number;
+  analystHoldCount: number;
+  analystSellCount: number;
+  secCik: string | null;
+  secFilings: SecFilingEvent[];
+  insiderFilings30d: number;
+  hasFreshMajorFiling: boolean;
+  hasAcquisitionOrContract: boolean;
+  verifiedSources: string[];
+}
 
 export type SignalLabel =
   | 'Oversold Rebound'
@@ -36,12 +97,13 @@ export interface PricePoint {
   close: number;
 }
 
-export interface FourPillarScore {
+export interface FivePillarScore {
   total: number;
-  trend: number;
-  valuation: number;
+  fundamental: number;
+  runway: number;
+  secCatalyst: number;
+  technical: number;
   flow: number;
-  catalyst: number;
 }
 
 export interface TradePlan {
@@ -68,6 +130,7 @@ export interface ScreenedStock {
   horizonLabel: string;
   catalystDate: string;
   catalystTitle: string;
+  supplyBottleneck: string;
   macroTailwind: string;
   thesis: string;
   keyRisk: string;
@@ -101,9 +164,11 @@ export interface ScreenedStock {
   return6mPct: number | null;
   return1yPct: number | null;
   impliedUpsidePct: number | null;
+  analystUpsidePct: number | null;
+  verified: VerifiedFundamentals;
   signal: SignalLabel;
   managerAction: ManagerAction;
-  pillarScore: FourPillarScore;
+  pillarScore: FivePillarScore;
   tradePlan: TradePlan;
   signalReasons: string[];
   sparkline: number[];
@@ -131,10 +196,19 @@ export interface ScreenerAlert {
   rsi14: number | null;
   volumeRatio: number;
   volumeFlowBias: VolumeFlowBias;
+  marketCapUsd: number | null;
+  marketCapBucket: MarketCapBucket;
+  financialHealthGrade: FinancialHealthGrade;
+  revenueGrowthYoY: number | null;
+  analystTargetAvg: number | null;
+  analystUpsidePct: number | null;
+  hasFreshMajorFiling: boolean;
+  latestSecEvent: SecFilingEvent | null;
+  supplyBottleneck: string;
   signal: SignalLabel;
   managerAction: ManagerAction;
   convictionScore: number;
-  pillarScore: FourPillarScore;
+  pillarScore: FivePillarScore;
   tradePlan: TradePlan;
   catalystDate: string;
   catalystTitle: string;
@@ -150,10 +224,12 @@ export interface CronRunResult {
   scannedCount: number;
   failedCount: number;
   alertCount: number;
+  secEventCount: number;
   alerts: ScreenerAlert[];
   topOpportunities: Array<{
     symbol: string;
     tier: ConvictionTier;
+    marketCapBucket: MarketCapBucket;
     price: number;
     changePercent: number;
     rsi14: number | null;
@@ -162,6 +238,7 @@ export interface CronRunResult {
     managerAction: ManagerAction;
     convictionScore: number;
     riskRewardRatio: number;
+    hasFreshMajorFiling: boolean;
   }>;
   memoPreview: string;
   notificationsSent: {

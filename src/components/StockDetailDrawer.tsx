@@ -1,4 +1,4 @@
-import { ArrowUpRight, Calculator, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Calculator, FileCheck2, Trash2, X } from 'lucide-react';
 import { ManagerAction, ScreenedStock } from '../types/screener.ts';
 import { PriceHistoryChart } from './Sparkline.tsx';
 
@@ -15,6 +15,17 @@ function formatCompactNumber(val: number): string {
   if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(2)}M`;
   if (val >= 1_000) return `${(val / 1_000).toFixed(1)}K`;
   return String(val);
+}
+
+function formatCompactMoney(val: number | null): string {
+  if (val === null) return '—';
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  if (abs >= 1_000_000_000_000) return `${sign}$${(abs / 1_000_000_000_000).toFixed(2)}T`;
+  if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
+  return `${sign}$${abs.toFixed(0)}`;
 }
 
 function formatSignedPct(val: number | null): string {
@@ -48,11 +59,15 @@ export function StockDetailDrawer({
   if (!stock) return null;
 
   const isUp = stock.changePercent >= 0;
+  const v = stock.verified;
+  const totalAnalysts = v.analystBuyCount + v.analystHoldCount + v.analystSellCount;
+
   const pillars = [
-    { label: 'Tren & Momentum', value: stock.pillarScore.trend, max: 25 },
-    { label: 'Diskon & R:R', value: stock.pillarScore.valuation, max: 25 },
-    { label: 'Arus Volume', value: stock.pillarScore.flow, max: 25 },
-    { label: 'Katalis Makro', value: stock.pillarScore.catalyst, max: 25 },
+    { label: 'Fundamental & Neraca', value: stock.pillarScore.fundamental, max: 20 },
+    { label: 'Ruang Cap & Valuasi', value: stock.pillarScore.runway, max: 20 },
+    { label: 'Radar SEC & Katalis', value: stock.pillarScore.secCatalyst, max: 20 },
+    { label: 'Teknikal & R:R', value: stock.pillarScore.technical, max: 20 },
+    { label: 'Flow & Supply', value: stock.pillarScore.flow, max: 20 },
   ];
 
   return (
@@ -117,25 +132,25 @@ export function StockDetailDrawer({
                 {stock.managerAction}
               </div>
               <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                Skor 4-Pilar: {stock.pillarScore.total}/100
+                Skor 5-Pilar: {stock.pillarScore.total}/100
               </div>
               <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Horizon {stock.horizonLabel} · {stock.signal}
+                Cap {formatCompactMoney(v.marketCapUsd)} · {v.marketCapBucket}
               </div>
             </div>
           </div>
 
-          {/* 4-Pillar Transparent Conviction Breakdown */}
+          {/* 5-Pillar Transparent Conviction Breakdown */}
           <section>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Rincian Skor Keyakinan 4-Pilar
+                Rincian Skor Keyakinan 5-Pilar (Terverifikasi)
               </h3>
               <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                 Total {stock.pillarScore.total} / 100
               </span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-4">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {pillars.map((p) => {
                 const pct = Math.max(4, Math.min(100, (p.value / p.max) * 100));
                 return (
@@ -149,9 +164,9 @@ export function StockDetailDrawer({
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                       <div
                         className={`h-full ${
-                          p.value >= 18
+                          p.value >= 15
                             ? 'bg-emerald-600 dark:bg-emerald-400'
-                            : p.value >= 12
+                            : p.value >= 10
                             ? 'bg-sky-600 dark:bg-sky-400'
                             : 'bg-slate-500 dark:bg-slate-400'
                         }`}
@@ -164,11 +179,164 @@ export function StockDetailDrawer({
             </div>
           </section>
 
+          {/* Verified Corporate Financials & Third-Party Consensus */}
+          <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Data Keuangan &amp; Verifikasi Pihak Ketiga
+              </h3>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {v.financialPeriod ? `Periode ${v.financialPeriod}` : 'Data Live Nasdaq'}
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Market Cap &amp; Ruang</div>
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                  {formatCompactMoney(v.marketCapUsd)}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{v.marketCapBucket}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Kesehatan Neraca</div>
+                <div
+                  className={`mt-0.5 text-xs font-semibold ${
+                    v.financialHealthGrade === 'Sehat (Net Cash)'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : v.financialHealthGrade === 'Waspada Utang'
+                      ? 'text-red-700 dark:text-red-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {v.financialHealthGrade}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  Kas {formatCompactMoney(v.cashAndStInvUsd)} · Utang {formatCompactMoney(v.totalDebtUsd)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Revenue &amp; Pertumbuhan</div>
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                  {formatCompactMoney(v.revenueUsd)}
+                </div>
+                <div
+                  className={`font-mono text-xs tabular-nums ${
+                    v.revenueGrowthYoY !== null && v.revenueGrowthYoY >= 20
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  YoY {formatSignedPct(v.revenueGrowthYoY)} · GM {v.grossMarginPct !== null ? `${v.grossMarginPct.toFixed(0)}%` : '—'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Valuasi Price / Sales</div>
+                <div className="mt-0.5 font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                  {v.priceToSales !== null ? `${v.priceToSales.toFixed(1)}x` : '—'}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Konsensus Analis Wall Street
+                </div>
+                <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                  {v.analystTargetAvg !== null ? `$${v.analystTargetAvg.toFixed(2)}` : '—'}
+                  {stock.analystUpsidePct !== null && (
+                    <span
+                      className={`ml-1.5 text-xs ${
+                        stock.analystUpsidePct >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-red-700 dark:text-red-400'
+                      }`}
+                    >
+                      ({formatSignedPct(stock.analystUpsidePct)})
+                    </span>
+                  )}
+                  {v.analystTargetHigh !== null && (
+                    <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                      High ${v.analystTargetHigh.toFixed(2)}
+                    </span>
+                  )}
+                </div>
+                {totalAnalysts > 0 && (
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Buy {v.analystBuyCount} · Hold {v.analystHoldCount} · Sell {v.analystSellCount}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Official SEC EDGAR Regulatory Radar */}
+          <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <FileCheck2 className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Radar Dokumen Resmi SEC EDGAR (90 Hari)
+                </h3>
+              </div>
+              <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                Form 4 Insider (30H): {v.insiderFilings30d}
+              </span>
+            </div>
+
+            {v.secFilings.length > 0 ? (
+              <div className="mt-3 divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800/80 dark:border-slate-800/80">
+                {v.secFilings.map((f, idx) => (
+                  <div
+                    key={`${f.form}-${f.filingDate}-${idx}`}
+                    className="flex items-start justify-between gap-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                          {f.form}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span
+                          className={
+                            f.isHighImpact
+                              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-600 dark:text-slate-400'
+                          }
+                        >
+                          {f.category}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          {f.filingDate}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                        {f.summary}
+                      </p>
+                    </div>
+                    <a
+                      href={f.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
+                    >
+                      SEC
+                      <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Tidak ada filing 8-K akuisisi/kontrak material atau 13D/G dalam 90 hari terakhir (atau emiten asing non-EDGAR 8-K).
+              </p>
+            )}
+          </section>
+
           {/* ATR-Based Trade Plan */}
           <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Rencana Eksekusi (Berbasis ATR 14H &amp; 52M)
+                Rencana Eksekusi (ATR 14H &amp; Target Konsensus)
               </h3>
               <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                 R:R 1 : {stock.tradePlan.riskRewardRatio.toFixed(2)}
@@ -200,7 +368,7 @@ export function StockDetailDrawer({
                 </div>
               </div>
               <div className="col-span-2">
-                <div className="text-xs text-slate-500 dark:text-slate-400">Alokasi Portofolio Disarankan</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Porsi Disarankan</div>
                 <div className="mt-0.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                   {stock.tradePlan.suggestedAllocation}
                 </div>
@@ -221,30 +389,10 @@ export function StockDetailDrawer({
             />
           </section>
 
-          {/* 52W Range Bar */}
-          <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Rentang 52 Minggu</span>
-              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                Posisi {stock.rangePositionPct.toFixed(0)}% · Diskon {stock.drawdownFromHighPct.toFixed(1)}%
-              </span>
-            </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className="h-full bg-slate-900 dark:bg-slate-200"
-                style={{ width: `${Math.max(4, Math.min(100, stock.rangePositionPct))}%` }}
-              />
-            </div>
-            <div className="mt-2 flex items-center justify-between font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-              <span>Low: ${stock.fiftyTwoWeekLow.toFixed(2)}</span>
-              <span>High: ${stock.fiftyTwoWeekHigh.toFixed(2)}</span>
-            </div>
-          </section>
-
           {/* Quantitative Technical Metrics Grid */}
           <section className="border-t border-slate-200 pt-5 dark:border-slate-800">
             <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Indikator Kuantitatif Live
+              Indikator Teknikal &amp; Arus Volume Live
             </h3>
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
               <div>
@@ -307,7 +455,7 @@ export function StockDetailDrawer({
             {stock.signalReasons.length > 0 && (
               <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800/80">
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Catatan Kuantitatif Mesin
+                  Faktor Utama Penilaian Mesin
                 </div>
                 <ul className="mt-1.5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
                   {stock.signalReasons.map((reason) => (
@@ -318,14 +466,14 @@ export function StockDetailDrawer({
             )}
           </section>
 
-          {/* Macro Tailwind, Catalyst & Risk Thesis */}
+          {/* Supply Bottleneck, Macro Tailwind & Risk */}
           <section className="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
             <div>
-              <div className="text-xs font-medium text-sky-700 dark:text-sky-400">
-                Pendorong Makro &amp; Sektoral
+              <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Supply Bottleneck &amp; Kelangkaan Struktural
               </div>
               <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                {stock.macroTailwind}
+                {stock.supplyBottleneck}
               </p>
             </div>
             <div className="border-t border-slate-100 pt-3 dark:border-slate-800/80">

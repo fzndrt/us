@@ -10,6 +10,15 @@ interface CronDeployPanelProps {
   nextRefreshSeconds: number;
 }
 
+function formatCompactMoney(val: number | null): string {
+  if (val === null) return '—';
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(0)}M`;
+  return `${sign}$${abs.toFixed(0)}`;
+}
+
 function getActionColorClass(action: ManagerAction): string {
   switch (action) {
     case 'STRONG BUY SETUP':
@@ -89,10 +98,10 @@ export function CronDeployPanel({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Vercel Cronjob 5 Menit &amp; Memo Telegram Fund Manager
+            Radar SEC 8-K, Cronjob 5 Menit &amp; Memo Telegram
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Uji endpoint <code className="font-mono text-xs">/api/cron</code> untuk melihat langsung format Memo Riset Fund Manager yang dikirim ke Telegram Bot setiap 5 menit.
+            Memindai otomatis 22 saham Small/Mid-Cap terhadap dokumen resmi SEC EDGAR (Akuisisi Item 2.01, Kontrak Material Item 1.01, 13D), neraca Nasdaq, dan sinyal teknikal.
           </p>
         </div>
 
@@ -108,7 +117,7 @@ export function CronDeployPanel({
             ) : (
               <Play className="h-3.5 w-3.5" />
             )}
-            {testing ? 'Memindai 22 Saham...' : 'Uji Ping /api/cron'}
+            {testing ? 'Memindai SEC & Pasar...' : 'Uji Ping /api/cron'}
           </button>
 
           <button
@@ -242,6 +251,8 @@ export function CronDeployPanel({
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                   <span>Dipindai: {cronResult.scannedCount} saham</span>
                   <span aria-hidden="true">·</span>
+                  <span>SEC 8-K/13D baru: {cronResult.secEventCount}</span>
+                  <span aria-hidden="true">·</span>
                   <span>Alert terpicu: {cronResult.alertCount}</span>
                   <span aria-hidden="true">·</span>
                   <span>Durasi: {cronResult.durationMs} ms</span>
@@ -278,9 +289,9 @@ export function CronDeployPanel({
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Ticker &amp; Tier</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Aksi &amp; Skor</th>
-                      <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">Harga / Harian</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Ticker &amp; Cap</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Aksi &amp; Skor 5-Pilar</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Neraca &amp; SEC</th>
                       <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">TP2 / SL (R:R)</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Pemicu Alert</th>
                     </tr>
@@ -290,10 +301,14 @@ export function CronDeployPanel({
                       <tr key={alert.symbol}>
                         <td className="px-4 py-2.5">
                           <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                            {alert.symbol}
+                            {alert.symbol}{' '}
+                            <span className="font-normal text-xs text-slate-500 dark:text-slate-400">
+                              {formatCompactMoney(alert.marketCapUsd)}
+                            </span>
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {alert.tier}
+                            ${alert.price.toFixed(2)} ({alert.changePercent >= 0 ? '+' : ''}
+                            {alert.changePercent.toFixed(2)}%)
                           </div>
                         </td>
                         <td className="px-4 py-2.5">
@@ -304,19 +319,20 @@ export function CronDeployPanel({
                             Skor {alert.convictionScore}/100 · {alert.volumeFlowBias}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                          <div className="text-slate-900 dark:text-slate-100">
-                            ${alert.price.toFixed(2)}
+                        <td className="px-4 py-2.5 text-xs">
+                          <div className="font-medium text-slate-800 dark:text-slate-200">
+                            {alert.financialHealthGrade}
                           </div>
                           <div
-                            className={`text-xs ${
-                              alert.changePercent >= 0
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-red-700 dark:text-red-400'
-                            }`}
+                            className={
+                              alert.hasFreshMajorFiling
+                                ? 'font-semibold text-sky-700 dark:text-sky-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }
                           >
-                            {alert.changePercent >= 0 ? '+' : ''}
-                            {alert.changePercent.toFixed(2)}%
+                            {alert.latestSecEvent
+                              ? `${alert.latestSecEvent.form} ${alert.latestSecEvent.category}`
+                              : 'Tidak ada 8-K baru'}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
@@ -337,7 +353,7 @@ export function CronDeployPanel({
               </div>
             ) : (
               <div className="px-5 py-6 text-sm text-slate-600 dark:text-slate-400">
-                Semua {cronResult.scannedCount} saham berhasil dipindai. Belum ada saham yang melampaui ambang alert saat ini — memo di bawah menampilkan 3 setup keyakinan tertinggi sebagai ringkasan pasar.
+                Semua {cronResult.scannedCount} saham berhasil dipindai. Belum ada saham yang melampaui ambang alert saat ini — memo di bawah menampilkan 3 setup keyakinan tertinggi.
               </div>
             )}
           </section>
@@ -351,7 +367,7 @@ export function CronDeployPanel({
                     Preview Memo Riset Fund Manager (Format Telegram)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Struktur lengkap yang dikirim otomatis ke bot Telegram Anda lengkap dengan Rezim Pasar, Skor 4-Pilar, Area Beli, TP1/TP2, Stop-Loss ATR, dan Invalidation Risk.
+                    Memuat Market Cap, Kesehatan Neraca, Konsensus Analis Wall Street, Radar SEC EDGAR 8-K/13D, Supply Bottleneck, Skor 5-Pilar, dan Trade Plan ATR.
                   </p>
                 </div>
                 <button
@@ -381,9 +397,7 @@ export function CronDeployPanel({
           Panduan Setup GitHub &rarr; Vercel &rarr; Cronjob 5 Menit
         </h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          File <code className="font-mono text-xs">vercel.json</code>, folder serverless{' '}
-          <code className="font-mono text-xs">api/</code>, dan{' '}
-          <code className="font-mono text-xs">README.md</code> sudah disiapkan agar kompatibel penuh dengan paket gratis Vercel Hobby.
+          Endpoint <code className="font-mono text-xs">/api/cron</code> otomatis memprioritaskan alert apabila emiten merilis SEC Form 8-K Akuisisi (Item 2.01), Kontrak Material (Item 1.01), atau kepemilikan institusi SC 13D.
         </p>
 
         <div className="mt-5 space-y-4">
@@ -445,7 +459,7 @@ export function CronDeployPanel({
               <li>TELEGRAM_BOT_TOKEN &amp; TELEGRAM_CHAT_ID — Wajib untuk kirim Memo Fund Manager ke Telegram</li>
               <li>TELEGRAM_ALWAYS_NOTIFY=false — Set true jika ingin menerima briefing meski 0 alert terpicu</li>
               <li>CRON_SECRET — Token rahasia agar hanya cronjob Anda yang dapat memicu /api/cron</li>
-              <li>CRON_SYMBOLS — Daftar ticker kustom dipisah koma (default: 22 saham 3-Tier pilihan)</li>
+              <li>CRON_SYMBOLS — Daftar ticker kustom dipisah koma (default: 22 saham Small/Mid-Cap)</li>
               <li>DISCORD_WEBHOOK_URL — Opsional untuk kirim notifikasi ke channel Discord</li>
             </ul>
           </div>

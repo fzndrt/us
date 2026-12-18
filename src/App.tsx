@@ -36,45 +36,45 @@ const STORAGE_THRESHOLDS = 'meridian_alert_thresholds_v1';
 const STORAGE_THEME = 'meridian_theme_v1';
 
 const DEFAULT_WATCHLIST = [
-  'MU',
-  'TSM',
-  'NVDA',
-  'AMD',
-  'GEV',
-  'BE',
-  'PLTR',
-  'LUNR',
-  'ASTS',
-  'RKLB',
-  'QURE',
-  'BLTE',
+  'MOD',
+  'MP',
+  'KTOS',
+  'IREN',
+  'APLD',
   'AXSM',
+  'ASTS',
+  'LUNR',
+  'UUUU',
+  'OKLO',
+  'SMR',
+  'SOUN',
   'DYN',
-  'PMVP',
   'STOK',
-  'MLTX',
+  'RCAT',
+  'EOSE',
+  'BBAI',
+  'QURE',
+  'PMVP',
   'QBTS',
   'RGTI',
   'IONQ',
-  'OKLO',
-  'SMR',
 ];
 
 const TIERS: Array<'Semua' | ConvictionTier> = [
   'Semua',
-  'Tier 1 · Core',
-  'Tier 2 · Rebound',
-  'Tier 3 · Biner',
+  'Tier 1 · Supply Bottleneck',
+  'Tier 2 · Asymmetric Inflection',
+  'Tier 3 · Micro/Small Biner',
   'Custom',
 ];
 
 const SECTORS: Array<'Semua' | SectorKey> = [
   'Semua',
-  'AI & Semikonduktor',
+  'AI Infra & Power',
+  'Supply Kritis & Mineral',
   'Space & Defense',
   'Biotech PDUFA',
   'Quantum Computing',
-  'Nuclear & Power',
   'Custom',
 ];
 
@@ -87,18 +87,21 @@ const ACTIONS: Array<'Semua' | ManagerAction> = [
   'AVOID / HIGH RISK',
 ];
 
+type CapFilter = 'all' | 'small' | 'mid' | 'large';
+
 type SortField =
   | 'symbol'
   | 'conviction'
+  | 'marketCap'
+  | 'revenueGrowth'
   | 'price'
   | 'changePercent'
   | 'riskReward'
-  | 'drawdownFromHighPct'
   | 'rsi14';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
-  screener: 'Screener Fund Manager',
-  catalysts: 'Briefing & Katalis 2027',
+  screener: 'Screener Multibagger 5-Pilar',
+  catalysts: 'Supply & Radar SEC EDGAR',
   simulator: 'Simulasi Modal',
   cron: 'Cronjob & Memo Telegram',
 };
@@ -110,6 +113,16 @@ function readStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function formatCompactMoney(val: number | null): string {
+  if (val === null) return '—';
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  if (abs >= 1_000_000_000_000) return `${sign}$${(abs / 1_000_000_000_000).toFixed(2)}T`;
+  if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(0)}M`;
+  return `${sign}$${abs.toFixed(0)}`;
 }
 
 function getActionColorClass(action: ManagerAction): string {
@@ -157,7 +170,7 @@ export default function App() {
   const [tierFilter, setTierFilter] = useState<'Semua' | ConvictionTier>('Semua');
   const [sectorFilter, setSectorFilter] = useState<'Semua' | SectorKey>('Semua');
   const [actionFilter, setActionFilter] = useState<'Semua' | ManagerAction>('Semua');
-  const [rsiFilter, setRsiFilter] = useState<'all' | 'oversold' | 'healthy' | 'overbought'>('all');
+  const [capFilter, setCapFilter] = useState<CapFilter>('all');
   const [sortField, setSortField] = useState<SortField>('conviction');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -263,7 +276,7 @@ export default function App() {
     e.preventDefault();
     const cleaned = newTicker.trim().toUpperCase();
     if (!/^[A-Z]{1,5}([.-][A-Z]{1,2})?$/.test(cleaned)) {
-      setTickerNotice('Format ticker tidak valid (contoh: AAPL, MSFT, BRK-B).');
+      setTickerNotice('Format ticker tidak valid (contoh: RKLB, AAPL, BRK-B).');
       return;
     }
     if (allSymbols.includes(cleaned)) {
@@ -271,13 +284,13 @@ export default function App() {
       return;
     }
     if (allSymbols.length >= 30) {
-      setTickerNotice('Maksimal 30 saham sekaligus agar pemindaian tetap cepat.');
+      setTickerNotice('Maksimal 30 saham sekaligus agar pemindaian SEC & keuangan tetap cepat.');
       return;
     }
     setCustomSymbols((prev) => [...prev, cleaned]);
     setNewTicker('');
-    setTickerNotice(`Ticker ${cleaned} ditambahkan dan sedang dimuat.`);
-    window.setTimeout(() => setTickerNotice(null), 3000);
+    setTickerNotice(`Ticker ${cleaned} ditambahkan — memuat laporan keuangan & SEC EDGAR.`);
+    window.setTimeout(() => setTickerNotice(null), 3200);
   };
 
   const handleRemoveCustom = (sym: string) => {
@@ -289,7 +302,7 @@ export default function App() {
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortDir(field === 'symbol' ? 'asc' : 'desc');
+      setSortDir(field === 'symbol' || field === 'marketCap' ? 'asc' : 'desc');
     }
   };
 
@@ -301,13 +314,14 @@ export default function App() {
       if (sectorFilter !== 'Semua' && s.sector !== sectorFilter) return false;
       if (actionFilter !== 'Semua' && s.managerAction !== actionFilter) return false;
 
-      if (rsiFilter === 'oversold' && (s.rsi14 === null || s.rsi14 > 35)) return false;
-      if (rsiFilter === 'healthy' && (s.rsi14 === null || s.rsi14 < 35 || s.rsi14 > 65))
+      const mc = s.verified.marketCapUsd;
+      if (capFilter === 'small' && (mc === null || mc >= 2_000_000_000)) return false;
+      if (capFilter === 'mid' && (mc === null || mc < 2_000_000_000 || mc >= 15_000_000_000))
         return false;
-      if (rsiFilter === 'overbought' && (s.rsi14 === null || s.rsi14 < 70)) return false;
+      if (capFilter === 'large' && (mc === null || mc < 15_000_000_000)) return false;
 
       if (q) {
-        const hay = `${s.symbol} ${s.name} ${s.tier} ${s.sector} ${s.catalystTitle} ${s.macroTailwind}`.toLowerCase();
+        const hay = `${s.symbol} ${s.name} ${s.tier} ${s.sector} ${s.catalystTitle} ${s.supplyBottleneck}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -319,6 +333,10 @@ export default function App() {
         cmp = a.symbol.localeCompare(b.symbol);
       } else if (sortField === 'conviction') {
         cmp = a.pillarScore.total - b.pillarScore.total;
+      } else if (sortField === 'marketCap') {
+        cmp = (a.verified.marketCapUsd ?? 9e15) - (b.verified.marketCapUsd ?? 9e15);
+      } else if (sortField === 'revenueGrowth') {
+        cmp = (a.verified.revenueGrowthYoY ?? -9999) - (b.verified.revenueGrowthYoY ?? -9999);
       } else if (sortField === 'riskReward') {
         cmp = a.tradePlan.riskRewardRatio - b.tradePlan.riskRewardRatio;
       } else {
@@ -328,16 +346,18 @@ export default function App() {
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [stocks, searchQuery, tierFilter, sectorFilter, actionFilter, rsiFilter, sortField, sortDir]);
+  }, [stocks, searchQuery, tierFilter, sectorFilter, actionFilter, capFilter, sortField, sortDir]);
 
   const summaryStats = useMemo(() => {
     const total = stocks.length;
     const strongBuyCount = stocks.filter((s) => s.managerAction === 'STRONG BUY SETUP').length;
-    const accumulateCount = stocks.filter((s) => s.managerAction === 'ACCUMULATE').length;
-    const volumeAccumCount = stocks.filter((s) => s.volumeFlowBias === 'Akumulasi').length;
+    const secFreshCount = stocks.filter((s) => s.verified.hasFreshMajorFiling).length;
+    const netCashCount = stocks.filter(
+      (s) => s.verified.financialHealthGrade === 'Sehat (Net Cash)'
+    ).length;
     const avgDaily =
       total > 0 ? stocks.reduce((sum, s) => sum + s.changePercent, 0) / total : 0;
-    return { total, strongBuyCount, accumulateCount, volumeAccumCount, avgDaily };
+    return { total, strongBuyCount, secFreshCount, netCashCount, avgDaily };
   }, [stocks]);
 
   const handleExportCsv = () => {
@@ -347,27 +367,28 @@ export default function App() {
       'Tier',
       'Sector',
       'Manager_Action',
-      'Conviction_Score',
-      'Pillar_Trend',
-      'Pillar_Valuation',
-      'Pillar_Flow',
-      'Pillar_Catalyst',
+      'Score_5Pillar',
+      'Market_Cap_USD',
+      'Cap_Bucket',
+      'Financial_Health',
+      'Revenue_USD',
+      'Revenue_Growth_YoY_Pct',
+      'Gross_Margin_Pct',
+      'Cash_USD',
+      'Debt_USD',
+      'Price_To_Sales',
+      'Analyst_Target_Avg',
+      'Analyst_Upside_Pct',
+      'SEC_Fresh_Major_Filing',
       'Price_USD',
       'Daily_Change_Pct',
       'Entry_Low',
       'Entry_High',
-      'Target_1',
       'Target_2',
       'Stop_Loss',
       'Risk_Reward',
       'Volume_Flow',
       'RSI_14',
-      'MACD_Hist',
-      'ATR_Pct',
-      'Drawdown_From_52W_High_Pct',
-      'Return_3M_Pct',
-      'Return_6M_Pct',
-      'Catalyst_Date',
     ];
     const rows = filteredStocks.map((s) => [
       s.symbol,
@@ -376,26 +397,27 @@ export default function App() {
       `"${s.sector}"`,
       `"${s.managerAction}"`,
       s.pillarScore.total,
-      s.pillarScore.trend,
-      s.pillarScore.valuation,
-      s.pillarScore.flow,
-      s.pillarScore.catalyst,
+      s.verified.marketCapUsd ?? '',
+      `"${s.verified.marketCapBucket}"`,
+      `"${s.verified.financialHealthGrade}"`,
+      s.verified.revenueUsd ?? '',
+      s.verified.revenueGrowthYoY ?? '',
+      s.verified.grossMarginPct ?? '',
+      s.verified.cashAndStInvUsd ?? '',
+      s.verified.totalDebtUsd ?? '',
+      s.verified.priceToSales ?? '',
+      s.verified.analystTargetAvg ?? '',
+      s.analystUpsidePct ?? '',
+      s.verified.hasFreshMajorFiling ? 'YES' : 'NO',
       s.price,
       s.changePercent,
       s.tradePlan.entryLow,
       s.tradePlan.entryHigh,
-      s.tradePlan.target1,
       s.tradePlan.target2,
       s.tradePlan.stopLoss,
       s.tradePlan.riskRewardRatio,
       `"${s.volumeFlowBias}"`,
       s.rsi14 ?? '',
-      s.macdHistogram ?? '',
-      s.atrPct ?? '',
-      s.drawdownFromHighPct,
-      s.return3mPct ?? '',
-      s.return6mPct ?? '',
-      `"${s.catalystDate}"`,
     ]);
 
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -403,7 +425,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `meridian-fund-screener-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `meridian-multibagger-screener-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -413,7 +435,7 @@ export default function App() {
     setTierFilter('Semua');
     setSectorFilter('Semua');
     setActionFilter('Semua');
-    setRsiFilter('all');
+    setCapFilter('all');
   };
 
   const renderSortIcon = (field: SortField) => {
@@ -428,8 +450,8 @@ export default function App() {
   };
 
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof SlidersHorizontal }> = [
-    { id: 'screener', label: 'Screener Saham', icon: SlidersHorizontal },
-    { id: 'catalysts', label: 'Briefing & Katalis', icon: CalendarClock },
+    { id: 'screener', label: 'Screener 5-Pilar', icon: SlidersHorizontal },
+    { id: 'catalysts', label: 'Supply & SEC Radar', icon: CalendarClock },
     { id: 'simulator', label: 'Simulasi Modal', icon: Calculator },
     { id: 'cron', label: 'Cron & Memo', icon: Clock3 },
   ];
@@ -499,7 +521,7 @@ export default function App() {
           </nav>
 
           <div className="border-t border-slate-200 px-5 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            <div>Arsitektur 3-Tier · 3–12 Bln</div>
+            <div>Small/Mid-Cap · SEC + Nasdaq</div>
             <div className="mt-1 font-mono tabular-nums">
               Pembaruan: {formattedUpdated}
             </div>
@@ -550,50 +572,50 @@ export default function App() {
                 className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap shrink-0 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                <span>{refreshing ? 'Memperbarui...' : 'Refresh Live'}</span>
+                <span>{refreshing ? 'Memverifikasi...' : 'Refresh Live'}</span>
               </button>
             </div>
           </header>
 
           {/* Main Content Viewport */}
-          <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
             {activeTab === 'screener' && (
               <div className="space-y-6">
-                {/* Summary KPI Strip */}
+                {/* Verified KPI Strip */}
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Strong Buy Setup
+                      Strong Buy Setup (5-Pilar)
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                       {summaryStats.strongBuyCount}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Keyakinan tinggi + R:R optimal
+                      Neraca sehat + ruang Cap + R:R ideal
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Zona Accumulate
+                      Radar SEC 8-K / 13D Baru
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sky-700 dark:text-sky-400">
-                      {summaryStats.accumulateCount}
+                      {summaryStats.secFreshCount}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Kandidat cicil bertahap
+                      Akuisisi, kontrak, atau institusi &le;14H
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Arus Akumulasi 20H
+                      Neraca Sehat (Net Cash)
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
-                      {summaryStats.volumeAccumCount} / {summaryStats.total}
+                      {summaryStats.netCashCount} / {summaryStats.total}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Volume beli institusional unggul
+                      Kas melebihi utang (Data Nasdaq)
                     </div>
                   </div>
 
@@ -612,7 +634,7 @@ export default function App() {
                       {summaryStats.avgDaily.toFixed(2)}%
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {summaryStats.total} saham ({customSymbols.length} kustom)
+                      {summaryStats.total} small/mid-cap ({customSymbols.length} kustom)
                     </div>
                   </div>
                 </section>
@@ -626,7 +648,7 @@ export default function App() {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari ticker, emiten, makro, atau katalis..."
+                        placeholder="Cari ticker, emiten, supply bottleneck, atau katalis..."
                         aria-label="Cari saham"
                         className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-slate-300"
                       />
@@ -638,7 +660,7 @@ export default function App() {
                           type="text"
                           value={newTicker}
                           onChange={(e) => setNewTicker(e.target.value.toUpperCase())}
-                          placeholder="Tambah ticker (mis. AAPL)"
+                          placeholder="Cek ticker AS (mis. RKLB)"
                           aria-label="Tambah ticker saham AS kustom"
                           maxLength={7}
                           className="h-10 w-44 rounded-lg border border-slate-200 bg-slate-50 px-3 font-mono text-xs uppercase text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:border-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -668,7 +690,7 @@ export default function App() {
                     <div className="text-xs text-slate-600 dark:text-slate-300">{tickerNotice}</div>
                   )}
 
-                  {/* Tier Segmented Filter + Sector / Action / RSI Selectors */}
+                  {/* Tier Segmented Filter + Cap / Sector / Action Selectors */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
                     <div className="flex flex-wrap items-center gap-1">
                       {TIERS.map((tier) => (
@@ -688,6 +710,18 @@ export default function App() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Filter kelas Market Cap"
+                        value={capFilter}
+                        onChange={(e) => setCapFilter(e.target.value as CapFilter)}
+                        className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      >
+                        <option value="all">Semua Market Cap</option>
+                        <option value="small">Micro &amp; Small (&lt;$2B)</option>
+                        <option value="mid">Mid-Cap ($2B–$15B)</option>
+                        <option value="large">Large/Mega (&ge;$15B)</option>
+                      </select>
+
                       <select
                         aria-label="Filter sektor saham"
                         value={sectorFilter}
@@ -713,22 +747,6 @@ export default function App() {
                           </option>
                         ))}
                       </select>
-
-                      <select
-                        aria-label="Filter zona RSI"
-                        value={rsiFilter}
-                        onChange={(e) =>
-                          setRsiFilter(
-                            e.target.value as 'all' | 'oversold' | 'healthy' | 'overbought'
-                          )
-                        }
-                        className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-                      >
-                        <option value="all">Semua RSI (14)</option>
-                        <option value="oversold">RSI Oversold (&le; 35)</option>
-                        <option value="healthy">RSI Sehat (35 – 65)</option>
-                        <option value="overbought">RSI Overbought (&ge; 70)</option>
-                      </select>
                     </div>
                   </div>
                 </section>
@@ -753,7 +771,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* High-Density Fund Manager Screener Table */}
+                {/* High-Density Verified 5-Pillar Screener Table */}
                 <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
@@ -780,19 +798,28 @@ export default function App() {
                           <th className="px-3 py-3 font-medium text-right">
                             <button
                               type="button"
-                              onClick={() => handleSort('price')}
+                              onClick={() => handleSort('marketCap')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              Harga {renderSortIcon('price')}
+                              Market Cap {renderSortIcon('marketCap')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
                             <button
                               type="button"
-                              onClick={() => handleSort('changePercent')}
+                              onClick={() => handleSort('revenueGrowth')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              Harian {renderSortIcon('changePercent')}
+                              Neraca &amp; Rev {renderSortIcon('revenueGrowth')}
+                            </button>
+                          </th>
+                          <th className="px-3 py-3 font-medium text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('price')}
+                              className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+                            >
+                              Harga &amp; Harian {renderSortIcon('price')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
@@ -801,7 +828,7 @@ export default function App() {
                               onClick={() => handleSort('riskReward')}
                               className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                             >
-                              R:R &amp; Target {renderSortIcon('riskReward')}
+                              Target &amp; R:R {renderSortIcon('riskReward')}
                             </button>
                           </th>
                           <th className="px-3 py-3 font-medium text-right">
@@ -813,20 +840,11 @@ export default function App() {
                               RSI &amp; Arus {renderSortIcon('rsi14')}
                             </button>
                           </th>
-                          <th className="px-3 py-3 font-medium text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleSort('drawdownFromHighPct')}
-                              className="inline-flex items-center hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
-                            >
-                              Dari 52M High {renderSortIcon('drawdownFromHighPct')}
-                            </button>
-                          </th>
                           <th className="px-3 py-3 font-medium text-center whitespace-nowrap">
                             Tren 30H
                           </th>
                           <th className="px-4 py-3 font-medium whitespace-nowrap">
-                            Katalis &amp; Horizon
+                            Radar SEC &amp; Supply
                           </th>
                         </tr>
                       </thead>
@@ -845,16 +863,16 @@ export default function App() {
                                 <div className="ml-auto h-4 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
-                                <div className="ml-auto h-4 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                                <div className="ml-auto h-4 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="ml-auto h-4 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
                                 <div className="ml-auto h-4 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
                                 <div className="ml-auto h-4 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="ml-auto h-4 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
                               </td>
                               <td className="px-3 py-3">
                                 <div className="mx-auto h-5 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
@@ -882,6 +900,8 @@ export default function App() {
                         ) : (
                           filteredStocks.map((stock) => {
                             const isUp = stock.changePercent >= 0;
+                            const v = stock.verified;
+                            const topSec = v.secFilings[0] ?? null;
                             const sparkPositive =
                               stock.sparkline.length >= 2
                                 ? stock.sparkline[stock.sparkline.length - 1] >= stock.sparkline[0]
@@ -898,12 +918,12 @@ export default function App() {
                                     <span className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-50">
                                       {stock.symbol}
                                     </span>
-                                    <span className="max-w-[140px] truncate text-xs text-slate-500 dark:text-slate-400">
+                                    <span className="max-w-[135px] truncate text-xs text-slate-500 dark:text-slate-400">
                                       {stock.name}
                                     </span>
                                   </div>
                                   <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                                    {stock.tier} · {stock.sector}
+                                    {stock.sector}
                                   </div>
                                 </td>
 
@@ -920,27 +940,58 @@ export default function App() {
                                   </div>
                                 </td>
 
-                                <td className="px-3 py-3 text-right font-mono text-sm font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                                  ${stock.price.toFixed(2)}
+                                <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {formatCompactMoney(v.marketCapUsd)}
+                                  </div>
+                                  <div className="mt-0.5 font-sans text-slate-500 dark:text-slate-400">
+                                    {v.marketCapBucket.split(' ')[0]}
+                                  </div>
                                 </td>
 
-                                <td
-                                  className={`px-3 py-3 text-right font-mono text-xs font-medium tabular-nums ${
-                                    isUp
-                                      ? 'text-emerald-700 dark:text-emerald-400'
-                                      : 'text-red-700 dark:text-red-400'
-                                  }`}
-                                >
-                                  {isUp ? '+' : ''}
-                                  {stock.changePercent.toFixed(2)}%
+                                <td className="px-3 py-3 text-right text-xs">
+                                  <div
+                                    className={`font-medium whitespace-nowrap ${
+                                      v.financialHealthGrade === 'Sehat (Net Cash)'
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : v.financialHealthGrade === 'Waspada Utang'
+                                        ? 'text-red-700 dark:text-red-400'
+                                        : 'text-slate-700 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {v.financialHealthGrade}
+                                  </div>
+                                  <div className="mt-0.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                    {v.revenueGrowthYoY !== null
+                                      ? `Rev ${v.revenueGrowthYoY >= 0 ? '+' : ''}${v.revenueGrowthYoY.toFixed(0)}%`
+                                      : formatCompactMoney(v.cashAndStInvUsd) + ' Kas'}
+                                  </div>
+                                </td>
+
+                                <td className="px-3 py-3 text-right font-mono tabular-nums">
+                                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                                    ${stock.price.toFixed(2)}
+                                  </div>
+                                  <div
+                                    className={`mt-0.5 text-xs font-medium ${
+                                      isUp
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-red-700 dark:text-red-400'
+                                    }`}
+                                  >
+                                    {isUp ? '+' : ''}
+                                    {stock.changePercent.toFixed(2)}%
+                                  </div>
                                 </td>
 
                                 <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">
                                   <div className="font-semibold text-slate-900 dark:text-slate-100">
                                     1:{stock.tradePlan.riskRewardRatio.toFixed(1)}
                                   </div>
-                                  <div className="mt-0.5 text-emerald-700 dark:text-emerald-400">
-                                    TP2 +{stock.tradePlan.target2Pct.toFixed(0)}%
+                                  <div className="mt-0.5 text-sky-700 dark:text-sky-400">
+                                    {stock.analystUpsidePct !== null
+                                      ? `Analis ${stock.analystUpsidePct >= 0 ? '+' : ''}${stock.analystUpsidePct.toFixed(0)}%`
+                                      : `TP2 +${stock.tradePlan.target2Pct.toFixed(0)}%`}
                                   </div>
                                 </td>
 
@@ -969,20 +1020,26 @@ export default function App() {
                                   </div>
                                 </td>
 
-                                <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
-                                  {stock.drawdownFromHighPct.toFixed(1)}%
-                                </td>
-
                                 <td className="px-3 py-3 text-center">
                                   <Sparkline values={stock.sparkline} positive={sparkPositive} />
                                 </td>
 
                                 <td className="px-4 py-3">
-                                  <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                                    {stock.catalystDate} · {stock.horizonLabel}
-                                  </div>
+                                  {v.hasFreshMajorFiling && topSec ? (
+                                    <div className="text-xs font-semibold text-sky-700 dark:text-sky-400">
+                                      SEC {topSec.form} · {topSec.category}
+                                    </div>
+                                  ) : topSec ? (
+                                    <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                                      {topSec.form} ({topSec.filingDate})
+                                    </div>
+                                  ) : (
+                                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                                      {stock.catalystDate}
+                                    </div>
+                                  )}
                                   <div className="mt-0.5 max-w-[210px] truncate text-xs text-slate-500 dark:text-slate-400">
-                                    {stock.catalystTitle}
+                                    {stock.supplyBottleneck}
                                   </div>
                                 </td>
                               </tr>
@@ -1020,7 +1077,7 @@ export default function App() {
           </main>
 
           <footer className="border-t border-slate-200 px-6 py-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Data pasar bersumber langsung dari Yahoo Finance / Stooq. Skor 4-Pilar dan Trade Plan ATR bersifat riset kuantitatif edukatif, bukan nasihat keuangan. Klik baris saham untuk rincian 4-Pilar dan simulasi modal.
+            Data terverifikasi langsung dari SEC EDGAR (sec.gov), Laporan Keuangan &amp; Konsensus Analis Nasdaq, serta harga live Yahoo Finance / Stooq. Bersifat riset edukatif, bukan nasihat keuangan resmi.
           </footer>
         </div>
       </div>

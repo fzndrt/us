@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import { ConvictionTier, ManagerAction, RiskLevel, ScreenedStock } from '../types/screener.ts';
 
 interface CatalystBoardProps {
@@ -8,12 +9,21 @@ interface CatalystBoardProps {
 
 const TIER_FILTERS: Array<'Semua' | ConvictionTier> = [
   'Semua',
-  'Tier 1 · Core',
-  'Tier 2 · Rebound',
-  'Tier 3 · Biner',
+  'Tier 1 · Supply Bottleneck',
+  'Tier 2 · Asymmetric Inflection',
+  'Tier 3 · Micro/Small Biner',
 ];
 
 const RISK_FILTERS: Array<'Semua' | RiskLevel> = ['Semua', 'Moderat', 'Tinggi', 'Ekstrem'];
+
+function formatCompactMoney(val: number | null): string {
+  if (val === null) return '—';
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(0)}M`;
+  return `${sign}$${abs.toFixed(0)}`;
+}
 
 function getActionColorClass(action: ManagerAction): string {
   switch (action) {
@@ -41,14 +51,15 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
 
   const regimeSummary = useMemo(() => {
     const strongBuy = curatedStocks.filter((s) => s.managerAction === 'STRONG BUY SETUP').length;
-    const accumulate = curatedStocks.filter((s) => s.managerAction === 'ACCUMULATE').length;
-    const avoid = curatedStocks.filter((s) => s.managerAction === 'AVOID / HIGH RISK').length;
-    const flowAccum = curatedStocks.filter((s) => s.volumeFlowBias === 'Akumulasi').length;
+    const secFresh = curatedStocks.filter((s) => s.verified.hasFreshMajorFiling).length;
+    const netCashCount = curatedStocks.filter(
+      (s) => s.verified.financialHealthGrade === 'Sehat (Net Cash)'
+    ).length;
     const avgScore =
       curatedStocks.length > 0
         ? curatedStocks.reduce((acc, s) => acc + s.pillarScore.total, 0) / curatedStocks.length
         : 0;
-    return { strongBuy, accumulate, avoid, flowAccum, avgScore };
+    return { strongBuy, secFresh, netCashCount, avgScore };
   }, [curatedStocks]);
 
   const filtered = useMemo(() => {
@@ -58,7 +69,12 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
         if (riskFilter !== 'Semua' && s.riskLevel !== riskFilter) return false;
         return true;
       })
-      .sort((a, b) => b.pillarScore.total - a.pillarScore.total);
+      .sort((a, b) => {
+        if (a.verified.hasFreshMajorFiling !== b.verified.hasFreshMajorFiling) {
+          return a.verified.hasFreshMajorFiling ? -1 : 1;
+        }
+        return b.pillarScore.total - a.pillarScore.total;
+      });
   }, [curatedStocks, tierFilter, riskFilter]);
 
   return (
@@ -66,10 +82,10 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Briefing Fund Manager &amp; Katalis H1 2027
+            Briefing Supply Bottleneck &amp; Radar SEC EDGAR
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Arsitektur 3-Tier capital gain (Core Growth, Asymmetric Rebound, dan Binary Multi-Bagger) dengan rencana beli, target, dan stop-loss berbasis ATR live.
+            Fokus khusus Small &amp; Mid-Cap ($88M–$15B) dengan ruang ekspansi besar, diverifikasi langsung dari laporan keuangan Nasdaq, konsensus analis Wall Street, dan dokumen resmi SEC 8-K/13D.
           </p>
         </div>
 
@@ -106,7 +122,7 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
         </div>
       </div>
 
-      {/* Macro Regime Summary Strip */}
+      {/* Verified Regime Summary Strip */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">Strong Buy Setup</div>
@@ -114,37 +130,37 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
             {regimeSummary.strongBuy}
           </div>
           <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Skor 4-Pilar tinggi + R:R ideal
+            Skor 5-Pilar tinggi + R:R ideal
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Zona Accumulate</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Filing SEC 8-K/13D Baru</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sky-700 dark:text-sky-400">
-            {regimeSummary.accumulate}
+            {regimeSummary.secFresh}
           </div>
           <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Kandidat cicil bertahap
+            Akuisisi, kontrak, atau 13D &le;14H
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Arus Volume Akumulasi</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Neraca Sehat (Net Cash)</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
-            {regimeSummary.flowAccum} / {curatedStocks.length}
+            {regimeSummary.netCashCount} / {curatedStocks.length}
           </div>
           <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Rasio volume naik 20H dominan
+            Kas terverifikasi melebihi utang
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Rata-Rata Skor 4-Pilar</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Rata-Rata Skor 5-Pilar</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
             {regimeSummary.avgScore.toFixed(0)}/100
           </div>
           <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {regimeSummary.avoid} emiten berstatus hindari
+            Semua emiten &le;$16B Market Cap
           </div>
         </div>
       </section>
@@ -160,6 +176,9 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {filtered.map((stock) => {
               const isUp = stock.changePercent >= 0;
+              const v = stock.verified;
+              const topSec = v.secFilings[0] ?? null;
+
               return (
                 <article
                   key={stock.symbol}
@@ -175,22 +194,22 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
                         <span aria-hidden="true">·</span>
                         <span>{stock.name}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-medium text-slate-700 dark:text-slate-300">
-                          {stock.tier}
+                        <span className="font-mono font-medium tabular-nums text-slate-700 dark:text-slate-300">
+                          Cap {formatCompactMoney(v.marketCapUsd)}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{stock.sector}</span>
+                        <span>{stock.tier}</span>
                         <span aria-hidden="true">·</span>
                         <span
                           className={
-                            stock.riskLevel === 'Ekstrem'
+                            v.financialHealthGrade === 'Sehat (Net Cash)'
+                              ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                              : v.financialHealthGrade === 'Waspada Utang'
                               ? 'font-medium text-red-700 dark:text-red-400'
-                              : stock.riskLevel === 'Tinggi'
-                              ? 'font-medium text-amber-700 dark:text-amber-400'
-                              : 'font-medium text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-600 dark:text-slate-300'
                           }
                         >
-                          Risiko {stock.riskLevel}
+                          {v.financialHealthGrade}
                         </span>
                       </div>
 
@@ -198,16 +217,47 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
                         {stock.catalystTitle}
                       </h2>
 
-                      <p className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-400">
-                        Makro: {stock.macroTailwind}
+                      <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        Supply Bottleneck: {stock.supplyBottleneck}
                       </p>
 
-                      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                      {topSec && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={
+                              topSec.isHighImpact
+                                ? 'font-semibold text-sky-700 dark:text-sky-400'
+                                : 'font-medium text-slate-600 dark:text-slate-400'
+                            }
+                          >
+                            SEC EDGAR ({topSec.filingDate}): {topSec.form} · {topSec.category}
+                          </span>
+                          <a
+                            href={topSec.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-0.5 text-sky-700 hover:underline dark:text-sky-400"
+                          >
+                            Verifikasi
+                            <ArrowUpRight className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
+
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                         {stock.thesis}
                       </p>
 
-                      {/* Inline Fund Manager Trade Plan Strip */}
+                      {/* Verified Financial & Trade Plan Strip */}
                       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                        <span>
+                          Rev {formatCompactMoney(v.revenueUsd)}
+                          {v.revenueGrowthYoY !== null
+                            ? ` (${v.revenueGrowthYoY >= 0 ? '+' : ''}${v.revenueGrowthYoY.toFixed(0)}% YoY)`
+                            : ''}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                         <span>
                           Beli ${stock.tradePlan.entryLow.toFixed(2)}–${stock.tradePlan.entryHigh.toFixed(2)}
                         </span>
@@ -223,13 +273,9 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
                         <span className="font-semibold text-slate-900 dark:text-slate-100">
                           R:R 1:{stock.tradePlan.riskRewardRatio.toFixed(1)}
                         </span>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                        <span className="font-sans text-slate-500 dark:text-slate-400">
-                          Alokasi {stock.tradePlan.suggestedAllocation}
-                        </span>
                       </div>
 
-                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-medium text-red-700 dark:text-red-400">Risiko:</span>{' '}
                         {stock.keyRisk}
                       </p>
@@ -255,9 +301,12 @@ export function CatalystBoard({ stocks, onSelectStock }: CatalystBoardProps) {
                         {isUp ? '+' : ''}
                         {stock.changePercent.toFixed(2)}% · {stock.volumeFlowBias}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {stock.catalystDate} · {stock.horizonLabel}
-                      </div>
+                      {v.analystTargetAvg !== null && stock.analystUpsidePct !== null && (
+                        <div className="mt-1 text-xs text-sky-700 dark:text-sky-400">
+                          Analis ${v.analystTargetAvg.toFixed(2)} ({stock.analystUpsidePct >= 0 ? '+' : ''}
+                          {stock.analystUpsidePct.toFixed(0)}%)
+                        </div>
+                      )}
                     </div>
                   </div>
                 </article>

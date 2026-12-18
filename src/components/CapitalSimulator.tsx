@@ -27,7 +27,7 @@ export function CapitalSimulator({ stocks, initialSymbol }: CapitalSimulatorProp
       return [{ symbol: initialSymbol, weightPct: 100, targetGainPct: 150, stopLossPct: 30 }];
     }
     return [
-      { symbol: 'MU', weightPct: 50, targetGainPct: 90, stopLossPct: 25 },
+      { symbol: 'MP', weightPct: 50, targetGainPct: 120, stopLossPct: 25 },
       { symbol: 'LUNR', weightPct: 50, targetGainPct: 180, stopLossPct: 35 },
     ];
   });
